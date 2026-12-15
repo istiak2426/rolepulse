@@ -280,13 +280,37 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
                       className="cursor-pointer hover:bg-slate-50 transition-colors"
                     >
                       <td className="px-4 py-2.5">
-                        <div className="font-medium text-slate-900">{app.jobTitle}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-slate-900">{app.jobTitle}</span>
+                          {app.personalizedCvText && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              <span>AI CV</span>
+                            </span>
+                          )}
+                        </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                           <span className="font-medium text-slate-700">{app.company}</span>
                           <span aria-hidden="true">·</span>
                           <span>{app.location}</span>
                           <span aria-hidden="true">·</span>
                           <span>{METHOD_LABELS_BN[app.submissionMethod]}</span>
+                          {app.recruiterPhone && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-emerald-700">
+                                {app.recruiterPhone}
+                              </span>
+                            </>
+                          )}
+                          {app.recruiterEmail && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-blue-700">
+                                {app.recruiterEmail}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
 
@@ -337,6 +361,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
                             <span>
                               {formatDateBn(app.nextFollowUpAt)}
                               {due ? ' (বাকি)' : ''}
+                              {app.followUpCount ? ` · #${app.followUpCount}` : ''}
                             </span>
                           </span>
                         ) : (
@@ -353,7 +378,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
                           }}
                           className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
                         >
-                          <span>ফলো-আপ</span>
+                          <span>CV ও ফলো-আপ</span>
                           <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                       </td>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Mail, X } from 'lucide-react';
 import type { PendingEmailDraft } from '../types';
 import { TRIGGER_LABELS_BN } from '../lib/bn';
@@ -7,8 +7,8 @@ interface EmailConfirmModalProps {
   draft: PendingEmailDraft | null;
   isSending: boolean;
   hasGmailToken: boolean;
-  onConfirmSend: () => void;
-  onConnectAndSend: () => void;
+  onConfirmSend: (editedDraft: PendingEmailDraft) => void;
+  onConnectAndSend: (editedDraft: PendingEmailDraft) => void;
   onCancel: () => void;
 }
 
@@ -20,7 +20,28 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
   onConnectAndSend,
   onCancel,
 }) => {
+  const [recipient, setRecipient] = useState('');
+  const [subject, setSubject] = useState('');
+  const [bodyText, setBodyText] = useState('');
+
+  useEffect(() => {
+    if (draft) {
+      setRecipient(draft.recipient || '');
+      setSubject(draft.subject || '');
+      setBodyText(draft.bodyText || '');
+    }
+  }, [draft]);
+
   if (!draft) return null;
+
+  const currentDraft: PendingEmailDraft = {
+    ...draft,
+    recipient: recipient.trim(),
+    subject: subject.trim(),
+    bodyText,
+  };
+
+  const canSubmit = Boolean(recipient.trim() && subject.trim() && bodyText.trim());
 
   return (
     <div
@@ -29,7 +50,7 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
       aria-modal="true"
       aria-labelledby="email-confirm-title"
     >
-      <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-lg">
+      <div className="w-full max-w-xl rounded-lg border border-slate-200 bg-white shadow-lg">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <Mail className="h-4 w-4 text-blue-700" />
@@ -37,7 +58,9 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
               id="email-confirm-title"
               className="font-display text-base font-semibold text-slate-900"
             >
-              Gmail বিজ্ঞপ্তি পাঠানোর অনুমতি নিশ্চিত করুন
+              {draft.isEditableCompose
+                ? 'রিক্রুটার / কোম্পানিকে Gmail ইমেইল পাঠান'
+                : 'Gmail ইমেইল যাচাই ও প্রেরণ'}
             </h2>
           </div>
           <button
@@ -50,50 +73,53 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-4 text-sm text-slate-700">
-          <p className="text-slate-600">
-            RolePulse আপনার সংযুক্ত Gmail অ্যাকাউন্টের মাধ্যমে একটি ইমেইল বিজ্ঞপ্তি পাঠাতে
-            প্রস্তুত। পাঠানোর আগে বার্তার বিবরণ যাচাই করে নিন:
-          </p>
-
-          <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3.5 text-xs">
-            <div className="flex items-start justify-between gap-4">
-              <span className="font-medium text-slate-500">ঘটনা</span>
-              <span className="font-medium text-slate-900">
-                {TRIGGER_LABELS_BN[draft.trigger] || draft.trigger}
-              </span>
-            </div>
-            <div className="flex items-start justify-between gap-4">
-              <span className="font-medium text-slate-500">প্রাপক</span>
-              <span className="font-mono text-slate-900">{draft.recipient}</span>
-            </div>
-            <div className="flex items-start justify-between gap-4">
-              <span className="font-medium text-slate-500">বিষয়</span>
-              <span className="text-right font-medium text-slate-900">{draft.subject}</span>
-            </div>
+        <div className="space-y-3.5 px-5 py-4 text-sm text-slate-700">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>ধরন: {TRIGGER_LABELS_BN[draft.trigger] || draft.trigger}</span>
+            {draft.summaryLines[0] && (
+              <span className="truncate max-w-xs text-slate-600">{draft.summaryLines[0]}</span>
+            )}
           </div>
 
-          {draft.summaryLines.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-xs font-medium text-slate-500">অন্তর্ভুক্ত তথ্য</div>
-              <ul className="space-y-1 text-xs text-slate-700">
-                {draft.summaryLines.map((line, i) => (
-                  <li key={i} className="truncate">
-                    • {line}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              প্রাপকের ইমেইল (To)
+            </label>
+            <input
+              type="email"
+              value={recipient}
+              onChange={(e) => setRecipient(e.target.value)}
+              placeholder="hr@company.com অথবা career@company.com"
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+            />
+          </div>
 
-          <div className="max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white p-3 font-mono text-xs text-slate-600 whitespace-pre-wrap">
-            {draft.bodyText}
+          <div>
+            <label className="block text-xs font-medium text-slate-600">বিষয় (Subject)</label>
+            <input
+              type="text"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              বার্তার বিবরণ (ইংরেজিতে সম্পাদনাযোগ্য)
+            </label>
+            <textarea
+              rows={9}
+              value={bodyText}
+              onChange={(e) => setBodyText(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-200 bg-white p-3 font-mono text-xs leading-relaxed text-slate-700 focus:border-blue-600 focus:outline-none"
+            />
           </div>
 
           {!hasGmailToken && (
             <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
-              আপনার Google সেশন বর্তমানে সংযুক্ত নয়। সরাসরি Gmail-এ বিজ্ঞপ্তি পাঠাতে
-              Google দিয়ে সাইন ইন করুন, অথবা স্থানীয়ভাবে সংরক্ষণ করতে এড়িয়ে যান।
+              আপনার Google সেশন বর্তমানে সংযুক্ত নয়। সরাসরি Gmail-এ পাঠাতে Google দিয়ে সাইন
+              ইন করুন।
             </div>
           )}
         </div>
@@ -105,26 +131,26 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
             disabled={isSending}
             className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            ইমেইল এড়িয়ে যান
+            বাতিল করুন
           </button>
 
           {hasGmailToken ? (
             <button
               type="button"
-              onClick={onConfirmSend}
-              disabled={isSending}
-              className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onConfirmSend(currentDraft)}
+              disabled={isSending || !canSubmit}
+              className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {isSending ? 'Gmail-এ পাঠানো হচ্ছে...' : 'Gmail বিজ্ঞপ্তি পাঠান'}
+              {isSending ? 'Gmail-এ পাঠানো হচ্ছে...' : 'Gmail-এ ইমেইল পাঠান'}
             </button>
           ) : (
             <button
               type="button"
-              onClick={onConnectAndSend}
-              disabled={isSending}
-              className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onConnectAndSend(currentDraft)}
+              disabled={isSending || !canSubmit}
+              className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {isSigningInOrSending(isSending)}
+              {isSending ? 'সংযুক্ত হচ্ছে...' : 'Google দিয়ে সাইন ইন করে পাঠান'}
             </button>
           )}
         </div>
@@ -132,7 +158,3 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
     </div>
   );
 };
-
-function isSigningInOrSending(isSending: boolean): string {
-  return isSending ? 'সংযুক্ত হচ্ছে...' : 'Google দিয়ে সাইন ইন করে পাঠান';
-}

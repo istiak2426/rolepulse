@@ -1,15 +1,27 @@
 import type { ApplicationRecord, PendingEmailDraft } from '../types';
 
-function encodeBase64Url(input: string): string {
+function utf8ToBase64(input: string): string {
   const bytes = new TextEncoder().encode(input);
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return btoa(binary)
+  return btoa(binary);
+}
+
+function encodeBase64Url(input: string): string {
+  return utf8ToBase64(input)
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
+}
+
+function wrapBase64(b64: string, width = 76): string {
+  const lines: string[] = [];
+  for (let i = 0; i < b64.length; i += width) {
+    lines.push(b64.slice(i, i + width));
+  }
+  return lines.join('\r\n');
 }
 
 export async function sendGmailMessage(params: {
@@ -20,14 +32,22 @@ export async function sendGmailMessage(params: {
 }): Promise<{ id: string; threadId?: string }> {
   const { accessToken, to, subject, bodyText } = params;
 
+  const cleanTo = to.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTo)) {
+    throw new Error('Please enter a valid recipient email address before sending.');
+  }
+
+  const encodedSubject = `=?UTF-8?B?${utf8ToBase64(subject.trim())}?=`;
+  const encodedBody = wrapBase64(utf8ToBase64(bodyText));
+
   const mimeLines = [
-    `To: ${to}`,
-    `Subject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`,
+    `To: ${cleanTo}`,
+    `Subject: ${encodedSubject}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: 7bit',
+    'Content-Transfer-Encoding: base64',
     '',
-    bodyText,
+    encodedBody,
   ];
 
   const raw = encodeBase64Url(mimeLines.join('\r\n'));
@@ -80,8 +100,8 @@ export function buildSubmissionEmailDraft(
 ): PendingEmailDraft {
   const isBatch = applications.length > 1;
   const subject = isBatch
-    ? `RolePulse: Auto-applied to ${applications.length} matching jobs`
-    : `RolePulse: Application Submitted — ${applications[0].jobTitle} (${applications[0].company})`;
+    ? `RolePulse: Logged ${applications.length} matching job applications`
+    : `RolePulse: Application Tracked — ${applications[0].jobTitle} (${applications[0].company})`;
 
   const summaryLines = applications.map(
     (app) =>
@@ -96,18 +116,21 @@ export function buildSubmissionEmailDraft(
     .map(
       (app, idx) =>
         `${idx + 1}. ${app.jobTitle} — ${app.company}\n` +
-        `   Location: ${app.location} (${app.workMode})\n` +
+        `   Source: ${app.source} | Location: ${app.location} (${app.workMode})\n` +
         `   Salary Range: ${formatSalaryRange(
           app.salaryMin,
           app.salaryMax,
           app.salaryCurrency || 'BDT'
         )}\n` +
         `   Matched Skills: ${app.matchedSkills.join(', ') || 'General match'}\n` +
-        `   Attached Resume: ${app.resumeFilename}\n` +
+        `   Resume: ${app.resumeFilename}\n` +
+        `${app.recruiterEmail ? `   Recruiter Email: ${app.recruiterEmail}\n` : ''}` +
+        `${app.recruiterPhone ? `   Direct Phone: ${app.recruiterPhone}\n` : ''}` +
+        `${app.companyLinkedinUrl ? `   Company LinkedIn: ${app.companyLinkedinUrl}\n` : ''}` +
         `   Next Follow-Up: ${
           app.nextFollowUpAt ? app.nextFollowUpAt.slice(0, 10) : 'Not scheduled'
         }\n` +
-        `   Job Link: ${app.applyUrl}`
+        `   Job Posting URL: ${app.applyUrl}`
     )
     .join('\n\n');
 
@@ -115,11 +138,11 @@ export function buildSubmissionEmailDraft(
     `Hello,\n\n` +
     `${
       isBatch
-        ? `RolePulse automatically submitted ${applications.length} job applications matching your skills and salary criteria:`
-        : `RolePulse submitted your application for "${applications[0].jobTitle}" at ${applications[0].company}:`
+        ? `RolePulse matched and queued ${applications.length} job applications for your review and portal submission:`
+        : `RolePulse prepared your application for "${applications[0].jobTitle}" at ${applications[0].company}:`
     }\n\n` +
     `${detailsBlock}\n\n` +
-    `Visit your RolePulse dashboard anytime to review application statuses and follow-up reminders.\n\n` +
+    `Note: External portals (Bdjobs, LinkedIn, Nextjobz, Remotive) require completing final form submission on the job URL above unless submitted via direct recruiter email.\n\n` +
     `— RolePulse Application Tracker`;
 
   return {

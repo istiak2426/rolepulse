@@ -70,8 +70,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Send className="h-3.5 w-3.5" />
           <span>
             {isAutoApplying
-              ? 'আবেদন জমা হচ্ছে...'
-              : `অটো-আবেদন (${qualifiedUnappliedCount})`}
+              ? 'প্রস্তুত হচ্ছে...'
+              : `আবেদন প্রস্তুত (${qualifiedUnappliedCount})`}
           </span>
         </button>
       </div>

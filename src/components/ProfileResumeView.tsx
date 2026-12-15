@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Upload, FileText, Plus, X, Check, ExternalLink } from 'lucide-react';
+import { Upload, FileText, Plus, X, Check, ExternalLink, Sparkles } from 'lucide-react';
 import type { CandidateProfile, WorkMode } from '../types';
 import { WORK_MODE_LABELS_BN } from '../lib/bn';
 
@@ -7,12 +7,28 @@ interface ProfileResumeViewProps {
   profile: CandidateProfile;
   onSaveProfile: (patch: Partial<CandidateProfile>) => Promise<void>;
   onUploadResume: (file: File, mergeSkills: boolean) => Promise<void>;
+  onUploadTemplate: (file: File) => Promise<void>;
 }
+
+const SALES_MARKETING_SKILLS = [
+  'B2B Sales',
+  'SaaS Sales',
+  'Business Development',
+  'Lead Generation',
+  'Account Management',
+  'Digital Marketing',
+  'SEO',
+  'Social Media Marketing',
+  'CRM',
+  'Client Relationship',
+  'Stakeholder Communication',
+];
 
 export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
   profile,
   onSaveProfile,
   onUploadResume,
+  onUploadTemplate,
 }) => {
   const [fullName, setFullName] = useState(profile.fullName);
   const [headline, setHeadline] = useState(profile.headline);
@@ -20,6 +36,12 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
   const [portfolioUrl, setPortfolioUrl] = useState(profile.portfolioUrl || '');
   const [linkedinUrl, setLinkedinUrl] = useState(profile.linkedinUrl || '');
   const [githubUrl, setGithubUrl] = useState(profile.githubUrl || '');
+  const [includeSalesMarketing, setIncludeSalesMarketing] = useState(
+    profile.includeSalesMarketing ?? true
+  );
+  const [followUpCadenceDays, setFollowUpCadenceDays] = useState(
+    profile.followUpCadenceDays ?? 2
+  );
   const [skills, setSkills] = useState<string[]>(profile.skills);
   const [mustHaveSkills, setMustHaveSkills] = useState<string[]>(profile.mustHaveSkills);
   const [newSkill, setNewSkill] = useState('');
@@ -43,9 +65,16 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
     profile.maxAutoApplyPerBatch
   );
   const [coverNoteTemplate, setCoverNoteTemplate] = useState(profile.coverNoteTemplate);
+  const [cvTemplateText, setCvTemplateText] = useState(
+    profile.cvTemplate?.templateText || ''
+  );
+  const [coverLetterTemplateText, setCoverLetterTemplateText] = useState(
+    profile.cvTemplate?.coverLetterTemplateText || ''
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingTpl, setIsUploadingTpl] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [mergeExtractedOnUpload, setMergeExtractedOnUpload] = useState(true);
 
@@ -56,6 +85,8 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
     setPortfolioUrl(profile.portfolioUrl || '');
     setLinkedinUrl(profile.linkedinUrl || '');
     setGithubUrl(profile.githubUrl || '');
+    setIncludeSalesMarketing(profile.includeSalesMarketing ?? true);
+    setFollowUpCadenceDays(profile.followUpCadenceDays ?? 2);
     setSkills(profile.skills);
     setMustHaveSkills(profile.mustHaveSkills);
     setMinSkillMatchPct(profile.minSkillMatchPct);
@@ -68,6 +99,8 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
     setAutoApplyAfterSync(profile.autoApplyAfterSync);
     setMaxAutoApplyPerBatch(profile.maxAutoApplyPerBatch);
     setCoverNoteTemplate(profile.coverNoteTemplate);
+    setCvTemplateText(profile.cvTemplate?.templateText || '');
+    setCoverLetterTemplateText(profile.cvTemplate?.coverLetterTemplateText || '');
   }, [profile]);
 
   const handleAddSkill = () => {
@@ -77,6 +110,11 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
       setSkills((prev) => [...prev, clean]);
     }
     setNewSkill('');
+  };
+
+  const handleAddSalesMarketingPreset = () => {
+    setIncludeSalesMarketing(true);
+    setSkills((prev) => Array.from(new Set([...prev, ...SALES_MARKETING_SKILLS])));
   };
 
   const handleRemoveSkill = (skill: string) => {
@@ -102,6 +140,18 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
     }
   };
 
+  const handleTemplateUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingTpl(true);
+    try {
+      await onUploadTemplate(file);
+    } finally {
+      setIsUploadingTpl(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSyncResumeSkills = () => {
     if (!profile.activeResume?.extractedSkills.length) return;
     const merged = Array.from(
@@ -122,6 +172,8 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
         portfolioUrl: portfolioUrl.trim(),
         linkedinUrl: linkedinUrl.trim(),
         githubUrl: githubUrl.trim(),
+        includeSalesMarketing,
+        followUpCadenceDays,
         skills,
         mustHaveSkills,
         minSkillMatchPct,
@@ -133,6 +185,15 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
         autoApplyAfterSync,
         maxAutoApplyPerBatch,
         coverNoteTemplate,
+        cvTemplate: {
+          id: profile.cvTemplate?.id || `tpl_${Date.now()}`,
+          filename: profile.cvTemplate?.filename || 'Custom_CV_Template.txt',
+          mimeType: profile.cvTemplate?.mimeType || 'text/plain',
+          uploadedAt: profile.cvTemplate?.uploadedAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          templateText: cvTemplateText,
+          coverLetterTemplateText,
+        },
       });
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
@@ -144,108 +205,167 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Resume Upload & Active Resume Section */}
-        <div className="lg:col-span-5 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-          <div>
-            <h2 className="font-display text-sm font-semibold text-slate-900">
-              আপলোডকৃত রিজিউমি
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              RolePulse প্রতিটি স্বয়ংক্রিয় আবেদনের সাথে এই রিজিউমিটি সংযুক্ত করে।
-            </p>
+        {/* Left Column: Resume Upload + CV & Cover Letter Template Upload */}
+        <div className="lg:col-span-5 space-y-6">
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <div>
+              <h2 className="font-display text-sm font-semibold text-slate-900">
+                আপলোডকৃত মূল রিজিউমি (CV)
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                আবেদনের যোগ্যতা যাচাই ও AI পার্সোনালাইজেশনের মূল তথ্য এই রিজিউমি থেকে নেওয়া হয়।
+              </p>
+            </div>
+
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center hover:border-blue-600 hover:bg-blue-50/40 transition-colors">
+              <Upload className="h-6 w-6 text-slate-400" />
+              <span className="mt-2 text-xs font-medium text-slate-800">
+                {isUploading
+                  ? 'রিজিউমি বিশ্লেষণ ও দক্ষতা শনাক্ত হচ্ছে...'
+                  : 'PDF, DOCX, TXT বা MD রিজিউমি আপলোড করুন'}
+              </span>
+              <span className="mt-1 text-[11px] text-slate-500">সর্বোচ্চ ফাইল সাইজ ৫ MB</span>
+              <input
+                type="file"
+                accept=".pdf,.txt,.md,.doc,.docx"
+                onChange={handleFileChange}
+                disabled={isUploading}
+                className="hidden"
+              />
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={mergeExtractedOnUpload}
+                onChange={(e) => setMergeExtractedOnUpload(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
+              />
+              <span>রিজিউমি থেকে পাওয়া দক্ষতাগুলো স্বয়ংক্রিয়ভাবে ফিল্টারে যোগ করুন</span>
+            </label>
+
+            {profile.activeResume && (
+              <div className="border-t border-slate-200 pt-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="h-4 w-4 shrink-0 text-blue-700" />
+                    <span className="truncate text-xs font-semibold text-slate-900">
+                      {profile.activeResume.filename}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {profile.activeResume.fileUrl && (
+                      <a
+                        href={profile.activeResume.fileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                      >
+                        <span>ফাইল দেখুন</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      {Math.max(1, Math.round(profile.activeResume.sizeBytes / 1024))} KB
+                    </span>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-500">
+                  শনাক্তকৃত {profile.activeResume.extractedSkills.length}টি দক্ষতা:{' '}
+                  <span className="text-slate-700">
+                    {profile.activeResume.extractedSkills.slice(0, 14).join(', ')}
+                    {profile.activeResume.extractedSkills.length > 14 ? '...' : ''}
+                  </span>
+                </div>
+
+                {profile.activeResume.extractedSkills.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSyncResumeSkills}
+                    className="text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                  >
+                    শনাক্তকৃত দক্ষতাগুলো প্রোফাইলে যুক্ত করুন
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 px-4 py-7 text-center hover:border-blue-600 hover:bg-blue-50/40 transition-colors">
-            <Upload className="h-6 w-6 text-slate-400" />
-            <span className="mt-2 text-xs font-medium text-slate-800">
-              {isUploading
-                ? 'রিজিউমি বিশ্লেষণ ও দক্ষতা শনাক্ত হচ্ছে...'
-                : 'PDF, DOCX, TXT বা MD রিজিউমি আপলোড করতে ক্লিক করুন'}
-            </span>
-            <span className="mt-1 text-[11px] text-slate-500">সর্বোচ্চ ফাইল সাইজ ৫ MB</span>
-            <input
-              type="file"
-              accept=".pdf,.txt,.md,.doc,.docx"
-              onChange={handleFileChange}
-              disabled={isUploading}
-              className="hidden"
-            />
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              checked={mergeExtractedOnUpload}
-              onChange={(e) => setMergeExtractedOnUpload(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
-            />
-            <span>রিজিউমি থেকে পাওয়া দক্ষতাগুলো স্বয়ংক্রিয়ভাবে ফিল্টারে যোগ করুন</span>
-          </label>
-
-          {profile.activeResume && (
-            <div className="border-t border-slate-200 pt-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <FileText className="h-4 w-4 shrink-0 text-blue-700" />
-                  <span className="truncate text-xs font-semibold text-slate-900">
-                    {profile.activeResume.filename}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {profile.activeResume.fileUrl && (
-                    <a
-                      href={profile.activeResume.fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
-                    >
-                      <span>ফাইল দেখুন</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                  <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {Math.max(1, Math.round(profile.activeResume.sizeBytes / 1024))} KB
-                  </span>
-                </div>
-              </div>
-
-              <div className="text-xs text-slate-500">
-                শনাক্তকৃত {profile.activeResume.extractedSkills.length}টি প্রযুক্তিগত দক্ষতা:{' '}
-                <span className="text-slate-700">
-                  {profile.activeResume.extractedSkills.join(', ') || 'কোনোটি পাওয়া যায়নি'}
-                </span>
-              </div>
-
-              {profile.activeResume.extractedSkills.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSyncResumeSkills}
-                  className="text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-                >
-                  শনাক্তকৃত দক্ষতাগুলো প্রোফাইলে যুক্ত করুন
-                </button>
-              )}
-
-              <div className="max-h-28 overflow-y-auto rounded-md border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-600">
-                {profile.activeResume.extractedText || 'কোনো টেক্সট প্রিভিউ পাওয়া যায়নি।'}
+          {/* Custom CV & Cover Letter Template Uploader */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-1.5 font-display text-sm font-semibold text-slate-900">
+                  <Sparkles className="h-4 w-4 text-blue-700" />
+                  <span>CV ও কভার লেটার টেমপ্লেট</span>
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  আপনার নিজস্ব CV / Cover Letter টেমপ্লেট ফাইল আপলোড করুন। প্রতিটি চাকরির
+                  জন্য AI এই টেমপ্লেটের কাঠামো মেনেই ব্যক্তিগতকৃত CV তৈরি করবে।
+                </p>
               </div>
             </div>
-          )}
+
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-blue-300 bg-blue-50/40 px-4 py-5 text-center hover:border-blue-600 hover:bg-blue-50 transition-colors">
+              <Upload className="h-5 w-5 text-blue-700" />
+              <span className="mt-2 text-xs font-medium text-slate-800">
+                {isUploadingTpl
+                  ? 'টেমপ্লেট বিশ্লেষণ হচ্ছে...'
+                  : 'আপনার CV টেমপ্লেট আপলোড করুন (PDF, DOCX, TXT, MD)'}
+              </span>
+              {profile.cvTemplate?.filename && (
+                <span className="mt-1 font-mono text-[11px] text-blue-700">
+                  সক্রিয় টেমপ্লেট: {profile.cvTemplate.filename}
+                </span>
+              )}
+              <input
+                type="file"
+                accept=".pdf,.txt,.md,.doc,.docx"
+                onChange={handleTemplateUpload}
+                disabled={isUploadingTpl}
+                className="hidden"
+              />
+            </label>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                CV টেমপ্লেট কাঠামো (সম্পাদনাযোগ্য)
+              </label>
+              <textarea
+                rows={7}
+                value={cvTemplateText}
+                onChange={(e) => setCvTemplateText(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                কভার লেটার টেমপ্লেট কাঠামো
+              </label>
+              <textarea
+                rows={5}
+                value={coverLetterTemplateText}
+                onChange={(e) => setCoverLetterTemplateText(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
         </div>
 
-        {/* Technical Skills, Salary Range & Auto-Apply Rules */}
+        {/* Right Column: Skills, Salary Range, Sales & Marketing & Follow-up Rules */}
         <form
           onSubmit={handleSave}
-          className="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-5 space-y-5"
+          className="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-5 space-y-5 self-start"
         >
           <div className="flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
               <h2 className="font-display text-sm font-semibold text-slate-900">
-                ফিল্টারিং ও অটো-আবেদনের শর্তাবলি
+                ফিল্টারিং, পদবি ও ফলো-আপ শর্তাবলি
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                স্বয়ংক্রিয় আবেদনের জন্য চাকরিকে অবশ্যই আপনার দক্ষতা ও বেতনের শর্ত পূরণ করতে
-                হবে।
+                Tech/IT-এর পাশাপাশি Sales & Marketing পদ এবং নিয়মিত ফলো-আপ নির্ধারণ করুন।
               </p>
             </div>
             {savedNotice && (
@@ -311,9 +431,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600">
-                ফোন নম্বর
-              </label>
+              <label className="block text-xs font-medium text-slate-600">ফোন নম্বর</label>
               <input
                 type="text"
                 value={phone}
@@ -334,6 +452,43 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                 placeholder="https://www.linkedin.com/in/istiak2426"
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
+            </div>
+          </div>
+
+          {/* Role Track & Frequent Follow-up Cadence */}
+          <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+            <label className="flex items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeSalesMarketing}
+                onChange={(e) => setIncludeSalesMarketing(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
+              />
+              <div>
+                <div className="font-semibold text-slate-900">
+                  Sales & Marketing পদও খুঁজুন
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Bdjobs, LinkedIn, Nextjobz ও Remotive থেকে Sales, BD এবং Marketing চাকরি
+                  সংগ্রহ করবে।
+                </div>
+              </div>
+            </label>
+
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+              <label className="block text-xs font-semibold text-slate-900">
+                স্বয়ংক্রিয় ফলো-আপ ব্যবধান (নিয়মিত যোগাযোগ)
+              </label>
+              <select
+                value={followUpCadenceDays}
+                onChange={(e) => setFollowUpCadenceDays(Number(e.target.value))}
+                className="mt-1.5 w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value={1}>প্রতি ১ কর্মদিবস পর (অত্যন্ত সক্রিয়)</option>
+                <option value={2}>প্রতি ২ কর্মদিবস পর (প্রস্তাবিত)</option>
+                <option value={3}>প্রতি ৩ কর্মদিবস পর</option>
+                <option value={5}>প্রতি ৫ কর্মদিবস পর</option>
+              </select>
             </div>
           </div>
 
@@ -416,15 +571,19 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
             </label>
           </div>
 
-          {/* Technical Skills */}
+          {/* Skills */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-medium text-slate-700">
-                নির্দিষ্ট প্রযুক্তিগত দক্ষতা ({skills.length}টি)
+                দক্ষতা তালিকা ({skills.length}টি)
               </label>
-              <span className="text-[11px] text-slate-500">
-                আবশ্যক (Must-Have) নির্ধারণ করতে দক্ষতায় ক্লিক করুন
-              </span>
+              <button
+                type="button"
+                onClick={handleAddSalesMarketingPreset}
+                className="text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+              >
+                + Sales & Marketing দক্ষতা যুক্ত করুন
+              </button>
             </div>
 
             <div className="flex gap-2">
@@ -438,7 +597,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                     handleAddSkill();
                   }
                 }}
-                placeholder="দক্ষতা যোগ করুন (যেমন: Kubernetes, GraphQL, Python)..."
+                placeholder="দক্ষতা যোগ করুন (যেমন: B2B Sales, CRM, Kubernetes, Python)..."
                 className="flex-1 rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
               <button
@@ -494,7 +653,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
               </div>
               <input
                 type="range"
-                min={20}
+                min={10}
                 max={100}
                 step={5}
                 value={minSkillMatchPct}
@@ -514,7 +673,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                   onChange={(e) => setAutoApplyAfterSync(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
                 />
-                <span>চাকরি সিঙ্ক করার পর যোগ্যগুলোতে স্বয়ংক্রিয়ভাবে আবেদন করুন</span>
+                <span>চাকরি সিঙ্ক করার পর যোগ্যগুলোতে স্বয়ংক্রিয়ভাবে প্রস্তুত করুন</span>
               </label>
 
               <label className="flex items-center gap-2 text-xs text-slate-600">
@@ -532,7 +691,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-600">
-                স্বয়ংক্রিয় কভার নোট টেমপ্লেট
+                দ্রুত কভার নোট টেমপ্লেট (fallback)
               </label>
               <textarea
                 rows={3}
@@ -540,11 +699,6 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                 onChange={(e) => setCoverNoteTemplate(e.target.value)}
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
               />
-              <p className="mt-1 text-[11px] text-slate-400">
-                ব্যবহারযোগ্য ভেরিয়েবল: {'{{jobTitle}}'}, {'{{company}}'},{' '}
-                {'{{matchedSkills}}'}, {'{{fullName}}'}, {'{{portfolioUrl}}'},{' '}
-                {'{{phone}}'}
-              </p>
             </div>
           </div>
 
@@ -554,7 +708,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
               disabled={isSaving}
               className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors cursor-pointer"
             >
-              {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'শর্তাবলি সংরক্ষণ করে পুনরায় যাচাই করুন'}
+              {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'শর্তাবলি ও টেমপ্লেট সংরক্ষণ করুন'}
             </button>
           </div>
         </form>

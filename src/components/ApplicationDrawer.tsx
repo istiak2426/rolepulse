@@ -7,6 +7,12 @@ import {
   Trash2,
   Mail,
   FileText,
+  Sparkles,
+  Phone,
+  Copy,
+  Printer,
+  Linkedin,
+  RefreshCw,
 } from 'lucide-react';
 import type { ApplicationRecord, ApplicationStatus } from '../types';
 import {
@@ -18,6 +24,10 @@ import {
 
 interface ApplicationDrawerProps {
   application: ApplicationRecord | null;
+  candidateName: string;
+  candidatePhone?: string;
+  candidatePortfolio?: string;
+  candidateLinkedin?: string;
   onClose: () => void;
   onUpdateApplication: (
     id: string,
@@ -25,7 +35,14 @@ interface ApplicationDrawerProps {
     triggerEmailOnStatusChange?: boolean
   ) => Promise<void>;
   onLogFollowUp: (id: string, note: string, nextFollowUpDays: number) => Promise<void>;
-  onSendFollowUpEmail: (app: ApplicationRecord, subject: string, body: string) => void;
+  onSendFollowUpEmail: (
+    app: ApplicationRecord,
+    subject: string,
+    body: string,
+    recipientOverride?: string
+  ) => void;
+  onPersonalizeApplication: (id: string) => Promise<void>;
+  onEnrichApplication: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -38,32 +55,51 @@ const ALL_STATUSES: ApplicationStatus[] = [
   'Withdrawn',
 ];
 
+type DocTab = 'cv' | 'cover' | 'outreach';
+
 export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
   application,
+  candidateName,
+  candidatePhone,
+  candidatePortfolio,
+  candidateLinkedin,
   onClose,
   onUpdateApplication,
   onLogFollowUp,
   onSendFollowUpEmail,
+  onPersonalizeApplication,
+  onEnrichApplication,
   onDelete,
 }) => {
   const [status, setStatus] = useState<ApplicationStatus>('Applied');
   const [recruiterName, setRecruiterName] = useState('');
   const [recruiterEmail, setRecruiterEmail] = useState('');
+  const [recruiterPhone, setRecruiterPhone] = useState('');
+  const [companyLinkedinUrl, setCompanyLinkedinUrl] = useState('');
+  const [recruiterLinkedinUrl, setRecruiterLinkedinUrl] = useState('');
   const [notes, setNotes] = useState('');
   const [nextFollowUpDate, setNextFollowUpDate] = useState('');
   const [followUpNote, setFollowUpNote] = useState('');
-  const [nextDays, setNextDays] = useState(4);
+  const [nextDays, setNextDays] = useState(2);
+  const [docTab, setDocTab] = useState<DocTab>('cv');
   const [isSaving, setIsSaving] = useState(false);
+  const [isPersonalizing, setIsPersonalizing] = useState(false);
+  const [isEnriching, setIsEnriching] = useState(false);
+  const [copiedTab, setCopiedTab] = useState<DocTab | null>(null);
 
   useEffect(() => {
     if (application) {
       setStatus(application.status);
       setRecruiterName(application.recruiterName || '');
       setRecruiterEmail(application.recruiterEmail || '');
+      setRecruiterPhone(application.recruiterPhone || '');
+      setCompanyLinkedinUrl(application.companyLinkedinUrl || '');
+      setRecruiterLinkedinUrl(application.recruiterLinkedinUrl || '');
       setNotes(application.notes || '');
       setNextFollowUpDate(
         application.nextFollowUpAt ? application.nextFollowUpAt.slice(0, 10) : ''
       );
+      setNextDays(application.followUpCadenceDays || 2);
       setFollowUpNote('');
     }
   }, [application]);
@@ -83,6 +119,9 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
           status,
           recruiterName: recruiterName.trim(),
           recruiterEmail: recruiterEmail.trim(),
+          recruiterPhone: recruiterPhone.trim(),
+          companyLinkedinUrl: companyLinkedinUrl.trim(),
+          recruiterLinkedinUrl: recruiterLinkedinUrl.trim(),
           notes: notes.trim(),
           nextFollowUpAt: nextFollowUpIso,
           followUpCompleted: nextFollowUpIso === null,
@@ -99,7 +138,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
     try {
       await onLogFollowUp(
         application.id,
-        followUpNote.trim() || `${application.jobTitle} পদের জন্য ফলো-আপ সম্পন্ন হয়েছে।`,
+        followUpNote.trim() || `${application.jobTitle} পদের জন্য ফলো-আপ যোগাযোগ সম্পন্ন হয়েছে।`,
         nextDays
       );
       setFollowUpNote('');
@@ -108,24 +147,87 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
     }
   };
 
-  const handleComposeRecruiterFollowUp = () => {
-    const subject = `Follow-up: ${application.jobTitle} Application at ${application.company}`;
-    const body =
-      `Hello ${recruiterName || 'Hiring Team'},\n\n` +
-      `I hope you are doing well. I am writing to follow up on my application for the "${application.jobTitle}" position at ${application.company}, submitted on ${application.appliedAt.slice(0, 10)}.\n\n` +
-      `I would welcome the opportunity to discuss how my experience with ${application.matchedSkills.slice(0, 4).join(', ') || 'software and systems engineering'} can contribute to your team.\n\n` +
-      `Best regards,\n`;
-    onSendFollowUpEmail(application, subject, body);
+  const handlePersonalize = async () => {
+    setIsPersonalizing(true);
+    try {
+      await onPersonalizeApplication(application.id);
+    } finally {
+      setIsPersonalizing(false);
+    }
   };
+
+  const handleEnrich = async () => {
+    setIsEnriching(true);
+    try {
+      await onEnrichApplication(application.id);
+    } finally {
+      setIsEnriching(false);
+    }
+  };
+
+  const handleComposeRecruiterFollowUp = () => {
+    const isInitialOutreach = (application.followUpCount || 0) === 0;
+    const subject = isInitialOutreach
+      ? `Application for ${application.jobTitle} — ${candidateName}`
+      : `Follow-up #${(application.followUpCount || 0) + 1}: ${application.jobTitle} at ${application.company}`;
+
+    const customCold = application.personalizedColdEmail || application.personalizedCoverLetter;
+    const body =
+      customCold ||
+      `Dear ${recruiterName || `${application.company} Hiring Team`},\n\n` +
+        `I hope you are doing well. I am reaching out regarding the "${application.jobTitle}" position at ${application.company}.\n\n` +
+        `With 5+ years of experience in enterprise application operations, full-stack development, SQL reporting, and cross-functional stakeholder collaboration (${application.matchedSkills.slice(0, 5).join(', ') || 'JavaScript, SQL, Python, REST APIs'}), I would love to discuss how I can add immediate value to your team.\n\n` +
+        `Portfolio: ${candidatePortfolio || 'https://shahistiakshanto.netlify.app/'}\n` +
+        `LinkedIn: ${candidateLinkedin || 'https://www.linkedin.com/in/istiak2426'}\n` +
+        `Direct Phone: ${candidatePhone || '+8801748008483'}\n\n` +
+        `Best regards,\n${candidateName}`;
+
+    onSendFollowUpEmail(application, subject, body, recruiterEmail.trim());
+  };
+
+  const activeDocText =
+    docTab === 'cv'
+      ? application.personalizedCvText || ''
+      : docTab === 'cover'
+        ? application.personalizedCoverLetter || application.tailoredCoverNote
+        : application.personalizedColdEmail || '';
+
+  const handleCopyDoc = async () => {
+    if (!activeDocText) return;
+    await navigator.clipboard.writeText(activeDocText);
+    setCopiedTab(docTab);
+    setTimeout(() => setCopiedTab(null), 2000);
+  };
+
+  const handlePrintCv = () => {
+    if (!application.personalizedCvText) return;
+    const htmlSafe = application.personalizedCvText
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const blob = new Blob(
+      [
+        `<!doctype html><html><head><meta charset="utf-8"><title>${candidateName} - ${application.jobTitle} CV</title><style>body{font-family:Arial,Helvetica,sans-serif;max-width:780px;margin:32px auto;padding:0 24px;color:#0f172a;line-height:1.55;font-size:13px;}pre{white-space:pre-wrap;font-family:inherit;margin:0;}</style></head><body><pre>${htmlSafe}</pre></body></html>`,
+      ],
+      { type: 'text/html' }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${candidateName.replace(/\s+/g, '_')}_${application.company.replace(/[^a-zA-Z0-9]+/g, '_')}_CV.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const phoneClean = recruiterPhone.replace(/[^+\d]/g, '');
+  const whatsappUrl = phoneClean
+    ? `https://wa.me/${phoneClean.replace(/^\+/, '').replace(/^01/, '8801')}`
+    : '';
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/35">
-      <div
-        className="fixed inset-0"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <aside className="relative z-50 flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-xl">
+      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
+      <aside className="relative z-50 flex h-full w-full max-w-2xl flex-col border-l border-slate-200 bg-white shadow-xl">
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-semibold text-slate-900 truncate">
@@ -144,9 +246,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                 )}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
-                {application.skillMatchPct}% মিল
-              </span>
+              <span className="font-mono tabular-nums">{application.skillMatchPct}% মিল</span>
             </div>
           </div>
 
@@ -172,8 +272,108 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {/* AI Personalized CV & Cover Letter Studio */}
+          <div className="rounded-lg border border-blue-200 bg-blue-50/35 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-1.5 font-display text-sm font-semibold text-slate-900">
+                  <Sparkles className="h-4 w-4 text-blue-700" />
+                  <span>টেমপ্লেট ভিত্তিক Personalized CV ও Cover Letter</span>
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  আপনার আপলোডকৃত CV টেমপ্লেট অনুসরণ করে এই পদের জন্য কাস্টম CV, Cover Letter ও
+                  Outreach Email তৈরি করুন।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handlePersonalize}
+                disabled={isPersonalizing}
+                className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {isPersonalizing
+                    ? 'AI তৈরি করছে...'
+                    : application.personalizedCvText
+                      ? 'পুনরায় কাস্টমাইজ করুন'
+                      : 'AI দিয়ে CV ও Cover Letter তৈরি করুন'}
+                </span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/70 pb-2">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'cv', label: 'Personalized CV' },
+                    { id: 'cover', label: 'Cover Letter' },
+                    { id: 'outreach', label: 'Follow-Up / Cold Email' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setDocTab(t.id)}
+                    className={`rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      docTab === t.id
+                        ? 'bg-blue-700 text-white'
+                        : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {activeDocText && (
+                  <button
+                    type="button"
+                    onClick={handleCopyDoc}
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Copy className="h-3 w-3" />
+                    <span>{copiedTab === docTab ? 'কপি হয়েছে' : 'কপি করুন'}</span>
+                  </button>
+                )}
+                {docTab === 'cv' && application.personalizedCvText && (
+                  <button
+                    type="button"
+                    onClick={handlePrintCv}
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Printer className="h-3 w-3" />
+                    <span>ডাউনলোড CV</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+              {activeDocText ||
+                'উপরের "AI দিয়ে CV ও Cover Letter তৈরি করুন" বাটনে ক্লিক করলে এই চাকরির জন্য কাস্টমাইজড CV এবং কভার লেটার এখানে প্রদর্শিত হবে।'}
+            </div>
+          </div>
+
+          {/* Recruiter & Company Outreach Hub */}
           <form onSubmit={handleSaveDetails} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                রিক্রুটার, ফোন নম্বর ও LinkedIn যোগাযোগ
+              </h3>
+              <button
+                type="button"
+                onClick={handleEnrich}
+                disabled={isEnriching}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-3 w-3 ${isEnriching ? 'animate-spin' : ''}`} />
+                <span>{isEnriching ? 'খোঁজা হচ্ছে...' : 'জব পেজ থেকে কনট্যাক্ট খুঁজুন'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-slate-600">
                   আবেদনের ধাপ
@@ -181,7 +381,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as ApplicationStatus)}
-                  className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                 >
                   {ALL_STATUSES.map((s) => (
                     <option key={s} value={s}>
@@ -199,49 +399,133 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                   type="date"
                   value={nextFollowUpDate}
                   onChange={(e) => setNextFollowUpDate(e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-slate-600">
-                  রিক্রুটার / যোগাযোগকারীর নাম
+                  রিক্রুটার / HR নাম
                 </label>
                 <input
                   type="text"
                   value={recruiterName}
                   onChange={(e) => setRecruiterName(e.target.value)}
-                  placeholder="যেমন: মায়া চেন"
-                  className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  placeholder="যেমন: Talent Acquisition Lead"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-600">
-                  রিক্রুটারের ইমেইল
+                  রিক্রুটার / কোম্পানির ইমেইল
                 </label>
                 <input
                   type="email"
                   value={recruiterEmail}
                   onChange={(e) => setRecruiterEmail(e.target.value)}
-                  placeholder="recruiter@company.com"
-                  className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  placeholder="hr@company.com"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  সরাসরি ফোন / WhatsApp নম্বর
+                </label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    type="text"
+                    value={recruiterPhone}
+                    onChange={(e) => setRecruiterPhone(e.target.value)}
+                    placeholder="+8801XXXXXXXXX"
+                    className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                  {phoneClean && (
+                    <a
+                      href={`tel:${phoneClean}`}
+                      title="সরাসরি কল করুন"
+                      className="inline-flex items-center justify-center rounded-md border border-slate-200 px-2.5 text-slate-700 hover:bg-slate-50"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-emerald-700" />
+                    </a>
+                  )}
+                  {whatsappUrl && (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center rounded-md border border-slate-200 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
+                    >
+                      WA
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  কোম্পানি LinkedIn পেজ
+                </label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    type="url"
+                    value={companyLinkedinUrl}
+                    onChange={(e) => setCompanyLinkedinUrl(e.target.value)}
+                    placeholder="https://www.linkedin.com/company/..."
+                    className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                  {(companyLinkedinUrl || application.company) && (
+                    <a
+                      href={
+                        companyLinkedinUrl ||
+                        `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(
+                          application.company
+                        )}`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      title="LinkedIn-এ কোম্পানি ফলো করুন"
+                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                    >
+                      <Linkedin className="h-3 w-3" />
+                      <span>Follow</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-600">
+                HR / Hiring Manager খুঁজতে ও LinkedIn-এ মেসেজ দিতে:
+              </span>
+              <a
+                href={
+                  recruiterLinkedinUrl ||
+                  `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+                    `${application.company} HR Recruiter Talent Acquisition`
+                  )}`
+                }
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:underline"
+              >
+                <Linkedin className="h-3.5 w-3.5" />
+                <span>{application.company}-এর HR / Recruiter খুঁজুন</span>
+              </a>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-600">
-                আবেদন সংক্রান্ত নোট
+                আবেদন ও ইন্টারভিউ নোট
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="ইন্টারভিউয়ের অভিজ্ঞতা, বেতন আলোচনা বা পরবর্তী করণীয় লিখুন..."
-                className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                placeholder="আলোচনার বিষয়, কল রেসপন্স বা পরবর্তী করণীয় লিখুন..."
+                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
@@ -260,28 +544,27 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                 disabled={isSaving}
                 className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors cursor-pointer"
               >
-                {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'অবস্থা ও তথ্য সংরক্ষণ করুন'}
+                {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'অবস্থা ও যোগাযোগ সংরক্ষণ করুন'}
               </button>
             </div>
           </form>
 
+          {/* Frequent Follow-Up Action Center */}
           <div className="border-t border-slate-200 pt-5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-slate-900">
                 <CalendarClock className="h-4 w-4 text-slate-500" />
-                <span>ফলো-আপ অ্যাকশন সেন্টার</span>
+                <span>নিয়মিত ফলো-আপ অ্যাকশন ({application.followUpCount || 0} বার সম্পন্ন)</span>
               </h3>
 
-              {recruiterEmail && (
-                <button
-                  type="button"
-                  onClick={handleComposeRecruiterFollowUp}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-                >
-                  <Mail className="h-3.5 w-3.5" />
-                  <span>Gmail-এ ফলো-আপ পাঠান</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleComposeRecruiterFollowUp}
+                className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>Gmail-এ রিক্রুটারকে ইমেইল পাঠান</span>
+              </button>
             </div>
 
             <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3.5">
@@ -289,21 +572,22 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                 type="text"
                 value={followUpNote}
                 onChange={(e) => setFollowUpNote(e.target.value)}
-                placeholder="ফলো-আপের নোট লিখুন (যেমন: রিক্রুটারকে LinkedIn-এ বার্তা পাঠানো হয়েছে)..."
+                placeholder="ফলো-আপের নোট (যেমন: LinkedIn-এ HR ফলো করা হয়েছে বা কল করা হয়েছে)..."
                 className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs text-slate-600">
-                  <span>পরবর্তী অনুস্মারক</span>
+                  <span>পরবর্তী ফলো-আপ</span>
                   <select
                     value={nextDays}
                     onChange={(e) => setNextDays(Number(e.target.value))}
                     className="rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900"
                   >
-                    <option value={2}>২ কর্মদিবস পর</option>
-                    <option value={4}>৪ কর্মদিবস পর</option>
-                    <option value={7}>৭ কর্মদিবস পর</option>
-                    <option value={0}>আর ফলো-আপ প্রয়োজন নেই</option>
+                    <option value={1}>১ কর্মদিবস পর (দ্রুত)</option>
+                    <option value={2}>২ কর্মদিবস পর (প্রস্তাবিত)</option>
+                    <option value={3}>৩ কর্মদিবস পর</option>
+                    <option value={5}>৫ কর্মদিবস পর</option>
+                    <option value={0}>ফলো-আপ সমাপ্ত</option>
                   </select>
                 </label>
 
@@ -314,16 +598,17 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>ফলো-আপ সংরক্ষণ করুন</span>
+                  <span>ফলো-আপ লগ করুন</span>
                 </button>
               </div>
             </div>
           </div>
 
+          {/* Resume Summary & Timeline */}
           <div className="border-t border-slate-200 pt-5 space-y-2.5">
             <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-slate-900">
               <FileText className="h-4 w-4 text-slate-500" />
-              <span>সংযুক্ত রিজিউমি ও কভার নোট</span>
+              <span>সংযুক্ত ফাইল ও দক্ষতা সামঞ্জস্য</span>
             </h3>
             <div className="text-xs text-slate-600">
               <span className="font-medium text-slate-800">{application.resumeFilename}</span>
@@ -339,9 +624,6 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                 {application.matchedSkills.join(', ') || 'সাধারণ সামঞ্জস্য'}
               </span>
             </div>
-            <p className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-              {application.tailoredCoverNote}
-            </p>
           </div>
 
           <div className="border-t border-slate-200 pt-5 space-y-3">

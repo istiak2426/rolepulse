@@ -1,5 +1,7 @@
 export type WorkMode = 'Any' | 'Remote' | 'Hybrid' | 'On-site';
 
+export type RoleCategory = 'Tech' | 'Sales & Marketing';
+
 export type ApplicationStatus =
   | 'Applied'
   | 'Screening'
@@ -31,6 +33,16 @@ export interface ResumeInfo {
   fileUrl?: string;
 }
 
+export interface CvTemplateInfo {
+  id: string;
+  filename: string;
+  mimeType: string;
+  uploadedAt: string;
+  updatedAt: string;
+  templateText: string;
+  coverLetterTemplateText: string;
+}
+
 export interface CandidateProfile {
   fullName: string;
   headline: string;
@@ -40,6 +52,7 @@ export interface CandidateProfile {
   githubUrl?: string;
   targetQuery: string;
   targetLocation: string;
+  includeSalesMarketing?: boolean;
   skills: string[];
   mustHaveSkills: string[];
   minSkillMatchPct: number;
@@ -50,12 +63,14 @@ export interface CandidateProfile {
   preferredWorkMode: WorkMode;
   autoApplyAfterSync: boolean;
   maxAutoApplyPerBatch: number;
+  followUpCadenceDays?: number;
   coverNoteTemplate: string;
   notificationEmail: string;
   notifyOnSubmit: boolean;
   notifyOnStatusUpdate: boolean;
   enabledSources?: JobSource[];
   activeResume: ResumeInfo | null;
+  cvTemplate?: CvTemplateInfo | null;
 }
 
 export interface JobListing {
@@ -65,6 +80,7 @@ export interface JobListing {
   company: string;
   location: string;
   workMode: Exclude<WorkMode, 'Any'>;
+  roleCategory?: RoleCategory;
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency: string;
@@ -75,6 +91,11 @@ export interface JobListing {
   easyApply: boolean;
   postedAt: string;
   syncedAt: string;
+  recruiterName?: string;
+  recruiterEmail?: string;
+  recruiterPhone?: string;
+  companyLinkedinUrl?: string;
+  recruiterLinkedinUrl?: string;
 }
 
 export interface JobEvaluation {
@@ -111,6 +132,7 @@ export interface ApplicationRecord {
   company: string;
   location: string;
   workMode: Exclude<WorkMode, 'Any'>;
+  roleCategory?: RoleCategory;
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency?: string;
@@ -124,10 +146,20 @@ export interface ApplicationRecord {
   matchedSkills: string[];
   skillMatchPct: number;
   tailoredCoverNote: string;
+  personalizedCvText?: string;
+  personalizedCoverLetter?: string;
+  personalizedColdEmail?: string;
+  personalizedAt?: string;
   nextFollowUpAt: string | null;
   followUpCompleted: boolean;
+  followUpCadenceDays?: number;
+  followUpCount?: number;
+  lastContactedAt?: string;
   recruiterName: string;
   recruiterEmail: string;
+  recruiterPhone?: string;
+  companyLinkedinUrl?: string;
+  recruiterLinkedinUrl?: string;
   notes: string;
   timeline: TimelineEvent[];
 }
@@ -153,6 +185,7 @@ export interface PendingEmailDraft {
   bodyText: string;
   applicationId?: string;
   summaryLines: string[];
+  isEditableCompose?: boolean;
 }
 
 export interface SyncMeta {

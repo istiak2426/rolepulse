@@ -3,27 +3,30 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import multer from 'multer';
+import { GoogleGenAI, Type } from '@google/genai';
 import type {
   ApplicationRecord,
   ApplicationStatus,
   CandidateProfile,
+  CvTemplateInfo,
   EvaluatedJob,
   JobEvaluation,
   JobListing,
   JobSource,
   NotificationRecord,
   ResumeInfo,
+  RoleCategory,
   SyncMeta,
   WorkMode,
 } from '../src/types';
 
 const DEFAULT_ENABLED_SOURCES: JobSource[] = [
-  'LinkedIn Feed',
   'Bdjobs Live',
+  'LinkedIn Feed',
   'Nextjobz BD',
+  'Remotive Live',
   'RemoteOK Live',
   'Jobicy Live',
-  'Remotive Live',
   'Himalayas Live',
   'Arbeitnow Live',
   'WeWorkRemotely Live',
@@ -62,6 +65,7 @@ const WORK_MODE_BN: Record<WorkMode, string> = {
 };
 
 const KNOWN_SKILLS = [
+  // Tech, Enterprise Ops, Engineering, SOC
   'HTML',
   'CSS',
   'TypeScript',
@@ -141,7 +145,130 @@ const KNOWN_SKILLS = [
   'Threat Intelligence',
   'Vulnerability Management',
   'Microservices',
+  // Sales, Marketing, Growth & Commercial Ops
+  'B2B Sales',
+  'SaaS Sales',
+  'Business Development',
+  'Lead Generation',
+  'Account Management',
+  'Client Relationship',
+  'Cold Outreach',
+  'Digital Marketing',
+  'SEO',
+  'SEM',
+  'Google Ads',
+  'Meta Ads',
+  'Social Media Marketing',
+  'Content Marketing',
+  'Email Marketing',
+  'CRM',
+  'HubSpot',
+  'Salesforce',
+  'Market Research',
+  'Copywriting',
+  'Sales Strategy',
+  'Performance Marketing',
+  'Data Validation',
+  'SQL Reporting',
+  'Query Optimization',
+  'Python Automation',
+  'Elastic',
+  'Wazuh',
+  'OAuth',
+  'OIDC',
+  'LLM-assisted workflows',
+  'Stakeholder Communication',
 ];
+
+const DEFAULT_CV_TEMPLATE_TEXT = `SHAH ISTIAK SHANTO
+{{TARGET_HEADLINE}} — I find what's slowing business down, and fix it
+Dhaka, Bangladesh | +8801748008483 | istiak2426@gmail.com
+Portfolio: https://shahistiakshanto.netlify.app/ | LinkedIn: https://www.linkedin.com/in/istiak2426 | GitHub: https://github.com/istiak2426
+
+HOW I WORK
+- I listen for the pain: Sit between business, product/editorial, and infrastructure teams to pinpoint what is actually broken before touching code.
+- I translate: Explain technical findings and operational bottlenecks to non-technical stakeholders in plain language so decisions happen faster.
+- I map problems to solutions: Slow reports, repeated manual work, or broken data — turn each into a clean, working fix.
+
+TOOLKIT
+- Data: SQL Server, MariaDB, SQL reporting, query optimization, ETL, data validation
+- Automation & Software: Python, C#, JavaScript, ASP.NET, Node.js, REST APIs, Git
+- Systems & Ops: Windows Server, Linux, enterprise application support, user access management
+- Learning & Security: Elastic/Wazuh log analysis, OAuth/OIDC, LLM-assisted workflows
+
+PROBLEMS I'VE SOLVED
+- Slow, unreliable reports -> rebuilt SQL reports and optimized queries to improve reporting performance.
+- Repetitive manual data work -> automated recurring data transformation with Python.
+- Production data issues -> validated data and worked with business and infrastructure teams to restore reliable service.
+- Editorial teams needing tools that work -> integrated REST APIs and built features for a high-traffic news platform.
+- A national project at massive scale -> supported deployment and troubleshooting of software on 400,000+ tablets (Jonoshumari 2022).
+
+EXPERIENCE
+ENTERPRISE APPLICATION EXECUTIVE | Prothom Alo | Mar 2024 – Present
+- SQL reporting, Python automation, enterprise application support, access management, and clear documentation for stakeholders.
+
+JUNIOR SOFTWARE ENGINEER | bdnews24.com | Jun 2022 – Feb 2024
+- Query optimization, production issue investigation, and REST API integration for editorial workflows.
+
+IT INTERN | Walton Digi-Tech Industries Ltd. | Jan 2022 – Jun 2022
+- Enterprise software deployment and troubleshooting across a 400,000+ device fleet.
+
+EDUCATION
+- B.Sc. in Computer Science & Engineering — Bangladesh University of Business & Technology (BUBT), 2015–2019 (CGPA: 2.95/4.00)
+- Higher Secondary Certificate — Bangladesh Navy College, Dhaka, 2012–2014 (GPA: 4.80/5.00)`;
+
+const DEFAULT_COVER_LETTER_TEMPLATE_TEXT = `Dear {{recruiterNameOrTeam}},
+
+I am writing to express my strong interest in the {{jobTitle}} position at {{company}}. With 5+ years of hands-on experience spanning enterprise application operations, full-stack software development, data/SQL reporting, and cross-functional stakeholder collaboration at Prothom Alo and bdnews24.com, I am confident in my ability to deliver measurable impact for your team.
+
+[Tailor 1-2 paragraphs directly addressing the company's job description, highlighted skills, and how Shanto's verified background translates to value]
+
+You can review my portfolio and technical projects at https://shahistiakshanto.netlify.app/ and LinkedIn at https://www.linkedin.com/in/istiak2426. I would welcome the opportunity to connect for a brief discussion at your convenience.
+
+Best regards,
+Shah Istiak Shanto
+Dhaka, Bangladesh
+Phone: +8801748008483
+Email: istiak2426@gmail.com`;
+
+function decodeHtmlEntities(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    });
+}
+
+function cleanMojibake(input: string): string {
+  if (!input) return '';
+  let out = decodeHtmlEntities(input);
+  out = out
+    .replace(/â€”/g, '—')
+    .replace(/â€“/g, '–')
+    .replace(/â€™/g, "'")
+    .replace(/â€˜/g, "'")
+    .replace(/â€œ/g, '"')
+    .replace(/â€\x9d|â€/g, '"')
+    .replace(/â€¢/g, '•')
+    .replace(/Â /g, ' ')
+    .replace(/Â/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return out;
+}
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -230,8 +357,16 @@ function parseSalaryFromText(
     };
     const min = normBdt(bdtRange[1]);
     const max = normBdt(bdtRange[2]);
-    if (min >= 15000 && max >= min && max <= 2000000) {
+    if (min >= 12000 && max >= min && max <= 2000000) {
       return { min, max, currency: 'BDT' };
+    }
+  }
+
+  const singleBdt = text.match(/(?:tk\.?|bdt|৳)\s*(\d{2,3}(?:,\d{3})+|\d{5,6})/i);
+  if (singleBdt) {
+    const val = parseInt(singleBdt[1].replace(/,/g, ''), 10);
+    if (val >= 15000 && val <= 1500000) {
+      return { min: val, max: val, currency: 'BDT' };
     }
   }
 
@@ -247,7 +382,7 @@ function parseSalaryFromText(
     };
     const min = normalize(rangeMatch[1]);
     const max = normalize(rangeMatch[2]);
-    if (min >= 30000 && max >= min && max <= 900000) {
+    if (min >= 25000 && max >= min && max <= 900000) {
       return { min, max, currency: 'USD' };
     }
   }
@@ -258,7 +393,7 @@ function parseSalaryFromText(
     const num = clean.endsWith('k')
       ? parseInt(clean.slice(0, -1), 10) * 1000
       : parseInt(clean, 10);
-    if (num >= 40000 && num <= 700000) {
+    if (num >= 30000 && num <= 700000) {
       return { min: num, max: Math.round(num * 1.15), currency: 'USD' };
     }
   }
@@ -266,18 +401,171 @@ function parseSalaryFromText(
   return { min: null, max: null };
 }
 
-function isTargetEngineeringRole(title: string, extraText = ''): boolean {
-  const combined = `${title} ${extraText}`.toLowerCase();
+function classifyRole(
+  title: string,
+  extraText = '',
+  includeSalesMarketing = true
+): RoleCategory | null {
+  const cleanTitle = cleanMojibake(title).toLowerCase();
+  if (!cleanTitle) return null;
+
+  // Hard exclusions for unrelated industries/trades on job title
   if (
-    /\b(medical|phlebotomist|nurse|sales executive|hr & admin|vat & tax|accounts receivable|technician)\b/i.test(
-      title
+    /\b(nurse|phlebotomist|medical|doctor|physician|pharmacist|endoscopy|laparoscopy|speech.?language|therapist|spoken english|teacher|lecturer|professor|legal advisor|advocate|driver|chef|cook|cleaner|sweeper|peon|security guard|electrician|mechanic|civil engineer|mechanical engineer|architect|structural|power supply|rail|metro|garments|merchandiser|sewing|receptionist|front desk|office assistant|housekeeping|delivery rider|linguist|translator|interpreter|mtpe)\b/i.test(
+      cleanTitle
+    )
+  ) {
+    return null;
+  }
+
+  // Strict word-boundary tech check on title (avoid substring traps like "Schwerpunkt" -> "erp")
+  const techTitlePattern =
+    /\b(frontend|front-end|backend|back-end|full.?stack|software engineer|software developer|enterprise application|system engineer|systems engineer|system admin|systems admin|platform engineer|devops|site reliability|sre|cloud engineer|network engineer|web developer|it operations|it executive|it officer|it support|application support|technical support|support engineer|soc analyst|security operations|cybersecurity|information security|security analyst|database|etl|erp|react|next\.js|node\.?js|java|spring|\.net|asp\.net|c#|kubernetes|terraform|qa engineer|sdet|data engineer|data analyst|python developer)\b/i;
+
+  if (techTitlePattern.test(cleanTitle)) {
+    return 'Tech';
+  }
+
+  // Fallback check if title says "engineer" or "developer" + extraText has software stack
+  if (/\b(developer|programmer|software|it specialist|sysadmin)\b/i.test(cleanTitle)) {
+    return 'Tech';
+  }
+  if (
+    /\bengineer\b/i.test(cleanTitle) &&
+    /\b(react|node|typescript|javascript|python|\.net|java|sql|linux|aws|docker|kubernetes|cloud|software|backend|frontend|api)\b/i.test(
+      `${cleanTitle} ${extraText}`.toLowerCase()
+    )
+  ) {
+    return 'Tech';
+  }
+
+  if (includeSalesMarketing) {
+    const salesMktPattern =
+      /\b(sales|business development|account executive|account manager|key account|marketing|digital marketing|growth|brand manager|seo|sem|performance marketing|social media|content marketing|content strategist|b2b|it sales|saas sales|lead generation|relationship manager|client success|customer success|crm|territory manager|area sales|regional sales|sales executive|sales officer|marketing executive|marketing manager)\b/i;
+    if (salesMktPattern.test(cleanTitle)) {
+      return 'Sales & Marketing';
+    }
+  }
+
+  return null;
+}
+
+function isLocationCompatible(
+  jobLocation: string,
+  targetLocation: string,
+  workMode: Exclude<WorkMode, 'Any'>
+): boolean {
+  const loc = cleanMojibake(jobLocation).toLowerCase();
+  const target = (targetLocation || 'Dhaka, Bangladesh').toLowerCase();
+  const wantsBangladesh =
+    target.includes('dhaka') || target.includes('bangladesh') || target === 'bd';
+
+  if (!wantsBangladesh) return true;
+
+  // Always accept Bangladesh cities/regions
+  if (
+    /\b(dhaka|bangladesh|chittagong|chattogram|sylhet|rajshahi|khulna|gazipur|narayanganj|uttara|banani|gulshan|mohakhali|dhanmondi|mirpur|motijheel|baridhara|karwan|badda|anywhere in bangladesh|bd)\b/i.test(
+      loc
+    )
+  ) {
+    return true;
+  }
+
+  // Non-remote foreign locations are not compatible for Dhaka-based candidate
+  if (workMode !== 'Remote') {
+    return false;
+  }
+
+  // Reject country/region-locked remote roles outside Bangladesh (check both location and title)
+  if (
+    /\b(us only|usa only|u\.s\.|united states|texas|california|new york|florida|canada|toronto|uk only|united kingdom|london|germany|german|berlin|cologne|munich|france|french|spain|spanish|italy|italian|netherlands|dutch|europe only|eu only|emea only|latam|argentina|mexico|brazil|colombia|australia|sydney|melbourne|india|philippines|pakistan|nigeria|egypt|kenya|poland|polish|portugal|romania|ukraine|georgian|kazakh|russian)\b/i.test(
+      loc
     )
   ) {
     return false;
   }
-  return /(frontend|front-end|backend|back-end|full.?stack|software engineer|software developer|enterprise application|system engineer|systems engineer|system admin|systems admin|platform engineer|devops|site reliability|\bsre\b|cloud engineer|infrastructure|network engineer|web developer|it operations|application support|technical support|support engineer|soc analyst|security operations|cybersecurity|information security|security analyst|database|etl|erp|react|node\.?js|java|spring|\.net|asp\.net|c#|kubernetes|terraform)/i.test(
-    combined
+
+  // Accept genuine global / APAC / remote roles
+  return (
+    !loc ||
+    /\b(worldwide|global|anywhere|remote|asia|apac|south asia|international|100% remote)\b/i.test(
+      loc
+    )
   );
+}
+
+function extractContactDetails(
+  text: string,
+  companyName: string,
+  existingCompanyLinkedin?: string
+): {
+  recruiterEmail?: string;
+  recruiterPhone?: string;
+  companyLinkedinUrl: string;
+  recruiterLinkedinUrl: string;
+} {
+  const cleanText = cleanMojibake(text);
+
+  // Extract valid recruiter/HR email (ignoring system/noreply/example addresses)
+  const emailMatches = cleanText.match(
+    /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
+  );
+  const recruiterEmail = (emailMatches || []).find((email) => {
+    const lower = email.toLowerCase();
+    return (
+      !lower.includes('noreply') &&
+      !lower.includes('no-reply') &&
+      !lower.includes('example.') &&
+      !lower.includes('sentry.') &&
+      !lower.includes('wixpress') &&
+      !lower.includes('linkedin.com') &&
+      !lower.includes('bdjobs.com') &&
+      !lower.includes('nextjobz.com') &&
+      !lower.includes('remotive.com') &&
+      !lower.includes('remoteok.') &&
+      !lower.includes('w3.org') &&
+      !lower.includes('schema.org') &&
+      !lower.endsWith('.png') &&
+      !lower.endsWith('.jpg')
+    );
+  });
+
+  // Extract Bangladesh mobile (+8801[3-9]... or strict 01[3-9]...) or explicit labeled international phone
+  const bdPhoneMatch = cleanText.match(/(?:(?:\+?880)[-\s]?1[3-9]\d{2}[-\s]?\d{6}|\b01[3-9]\d{2}[-\s]?\d{6})\b/);
+  const intlPhoneMatch = cleanText.match(
+    /(?:phone|tel|call|whatsapp|hotline|mobile)[:\s]*(\+\d{1,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,5})/i
+  );
+  const candidatePhone = bdPhoneMatch
+    ? bdPhoneMatch[0].replace(/\s+/g, '')
+    : intlPhoneMatch
+      ? intlPhoneMatch[1].trim()
+      : undefined;
+  // Filter out known Nextjobz site-wide support phone if accidentally matched
+  const recruiterPhone =
+    candidatePhone && candidatePhone.replace(/\D/g, '').endsWith('1335172200')
+      ? undefined
+      : candidatePhone;
+
+  const cleanCompany = cleanMojibake(companyName || '')
+    .replace(/\b(ltd\.?|limited|inc\.?|llc|pvt\.?|plc|corp\.?)\b/gi, '')
+    .trim();
+
+  const companyLinkedinUrl =
+    existingCompanyLinkedin ||
+    `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(
+      cleanCompany || companyName
+    )}`;
+
+  const recruiterLinkedinUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+    `${cleanCompany || companyName} HR Recruiter Talent Acquisition`
+  )}`;
+
+  return {
+    recruiterEmail,
+    recruiterPhone,
+    companyLinkedinUrl,
+    recruiterLinkedinUrl,
+  };
 }
 
 function addBusinessDaysIso(fromDate: Date, days: number): string {
@@ -291,466 +579,6 @@ function addBusinessDaysIso(fromDate: Date, days: number): string {
   return result.toISOString();
 }
 
-function buildLinkedInSeedJobs(nowIso: string): JobListing[] {
-  const entries: Array<Omit<JobListing, 'syncedAt'>> = [
-    {
-      id: 'dhaka_fe_101',
-      externalId: '4192837101',
-      title: 'Senior Frontend Engineer (React / TypeScript)',
-      company: 'Pathao Digital Labs',
-      location: 'Gulshan 2, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 120000,
-      salaryMax: 175000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['TypeScript', 'React', 'Next.js', 'Tailwind CSS', 'REST API'],
-      description:
-        'Lead high-traffic consumer and merchant web platforms in Dhaka using React, TypeScript, Next.js, and Tailwind CSS.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837101/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_be_102',
-      externalId: '4192837102',
-      title: 'Backend Engineer (Node.js / Go / PostgreSQL)',
-      company: 'Chaldal Engineering',
-      location: 'Mohakhali DOHS, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 110000,
-      salaryMax: 165000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Node.js', 'TypeScript', 'PostgreSQL', 'Redis', 'Docker', 'REST API'],
-      description:
-        'Design high-throughput logistics, inventory, and payment APIs for nationwide operations in Dhaka.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837102/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_devops_103',
-      externalId: '4192837103',
-      title: 'DevOps Engineer (AWS / Kubernetes / Terraform)',
-      company: 'bKash Tech Hub',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 140000,
-      salaryMax: 210000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['AWS', 'Docker', 'Kubernetes', 'Terraform', 'CI/CD', 'Linux'],
-      description:
-        'Automate multi-zone production clusters, observability, and zero-downtime deployment pipelines in Dhaka.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837103/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_ea_104',
-      externalId: '4192837104',
-      title: 'Enterprise Application Engineer (Java / Spring Boot)',
-      company: 'Brain Station 23 Enterprise',
-      location: 'Mohakhali, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 115000,
-      salaryMax: 170000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Java', 'Spring Boot', 'PostgreSQL', 'Microservices', 'Docker', 'REST API'],
-      description:
-        'Architect core ERP, banking, and telco enterprise applications with Java, Spring Boot, PostgreSQL, and Docker.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837104/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 8 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_sys_105',
-      externalId: '4192837105',
-      title: 'System Engineer (Linux & Cloud Infrastructure)',
-      company: 'Augmedix Bangladesh',
-      location: 'Baridhara, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 105000,
-      salaryMax: 155000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Linux', 'Docker', 'AWS', 'CI/CD', 'Kubernetes', 'Python'],
-      description:
-        'Manage enterprise Linux servers, identity security, high-availability networking, and automated monitoring.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837105/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 10 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_fe_106',
-      externalId: '4192837106',
-      title: 'Frontend Software Engineer (Next.js / GraphQL)',
-      company: 'ShopUp Technology',
-      location: 'Gulshan 1, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 100000,
-      salaryMax: 150000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['TypeScript', 'React', 'Next.js', 'GraphQL', 'Tailwind CSS'],
-      description:
-        'Build B2B commerce dashboards and supply-chain web portals using Next.js, TypeScript, and GraphQL.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837106/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 14 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_be_107',
-      externalId: '4192837107',
-      title: 'Senior Backend Engineer (Distributed Systems)',
-      company: 'SELISE Digital Platforms',
-      location: 'Dhanmondi, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 135000,
-      salaryMax: 195000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Node.js', 'TypeScript', 'PostgreSQL', 'MongoDB', 'Docker', 'AWS'],
-      description:
-        'Build European enterprise SaaS backends from our Dhaka engineering hub using TypeScript, Node.js, and AWS.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837107/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 18 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_ea_108',
-      externalId: '4192837108',
-      title: 'Enterprise Application Developer (.NET / SQL)',
-      company: 'Datasoft Systems Bangladesh',
-      location: 'Karwan Bazar, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 95000,
-      salaryMax: 145000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['C#', '.NET', 'SQL', 'PostgreSQL', 'REST API', 'Docker'],
-      description:
-        'Develop mission-critical fintech and enterprise portal systems with .NET, SQL, REST APIs, and Docker.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837108/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 22 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_devops_109',
-      externalId: '4192837109',
-      title: 'Lead DevOps & SRE Engineer',
-      company: 'Vivasoft Limited',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'Remote',
-      salaryMin: 150000,
-      salaryMax: 220000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['AWS', 'Kubernetes', 'Terraform', 'Docker', 'GitHub Actions', 'CI/CD'],
-      description:
-        'Architect GitOps CI/CD pipelines, EKS clusters, and automated infrastructure-as-code for international clients.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837109/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 28 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_sys_110',
-      externalId: '4192837110',
-      title: 'Senior System & Platform Engineer',
-      company: 'Grameenphone Digital Core',
-      location: 'Bashundhara R/A, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 130000,
-      salaryMax: 185000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Linux', 'Kubernetes', 'Docker', 'Terraform', 'AWS', 'Microservices'],
-      description:
-        'Operate core telco platform infrastructure, container orchestration, and automated disaster recovery.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837110/',
-      source: 'LinkedIn Feed',
-      easyApply: false,
-      postedAt: new Date(Date.now() - 32 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_be_111',
-      externalId: '4192837111',
-      title: 'Backend Engineer (Python / FastAPI / Kafka)',
-      company: 'Shikho Technologies',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 100000,
-      salaryMax: 145000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Python', 'FastAPI', 'PostgreSQL', 'Redis', 'Kafka', 'Docker'],
-      description:
-        'Scale real-time learning analytics and event-driven APIs in Dhaka using Python, FastAPI, and PostgreSQL.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837111/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 36 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_fe_112',
-      externalId: '4192837112',
-      title: 'Junior Frontend Developer',
-      company: 'Uttara Web Studio',
-      location: 'Uttara, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 40000,
-      salaryMax: 60000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['JavaScript', 'React', 'Tailwind CSS', 'REST API'],
-      description:
-        'Build responsive landing pages and client dashboards using JavaScript, React, and Tailwind CSS.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837112/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 42 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_ea_113',
-      externalId: '4192837113',
-      title: 'Enterprise PHP / Laravel Application Engineer',
-      company: 'Mirpur ERP Solutions',
-      location: 'Mirpur DOHS, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 65000,
-      salaryMax: 85000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['PHP', 'Laravel', 'MySQL', 'REST API'],
-      description:
-        'Maintain enterprise inventory and accounting modules in PHP, Laravel, and MySQL.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837113/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'dhaka_sys_114',
-      externalId: '4192837114',
-      title: 'Enterprise System & Network Engineer',
-      company: 'TigerIT Bangladesh',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 110000,
-      salaryMax: 160000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Linux', 'Docker', 'PostgreSQL', 'CI/CD', 'REST API'],
-      description:
-        'Deploy and harden high-security national identity & enterprise systems across Linux and Docker clusters.',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837114/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 54 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'bdjobs_dhaka_201',
-      externalId: '1558401',
-      title: 'Software Engineer (React / Node.js)',
-      company: 'BJIT Limited',
-      location: 'Baridhara, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 75000,
-      salaryMax: 125000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'Docker', 'REST API'],
-      description:
-        'Build enterprise client web applications for Japan & EU partners from our Dhaka delivery center.',
-      applyUrl: 'https://jobs.bdjobs.com/jobdetails.asp?id=1558401',
-      source: 'Bdjobs Live',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'bdjobs_dhaka_202',
-      externalId: '1558402',
-      title: 'Senior DevOps & Cloud Infrastructure Engineer',
-      company: 'SSL Wireless',
-      location: 'Eskaton, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 120000,
-      salaryMax: 185000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Linux', 'AWS', 'Docker', 'Kubernetes', 'Terraform', 'CI/CD'],
-      description:
-        'Manage PCI-DSS compliant payment gateways, Kubernetes clusters, and automated disaster recovery in Dhaka.',
-      applyUrl: 'https://jobs.bdjobs.com/jobdetails.asp?id=1558402',
-      source: 'Bdjobs Live',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 7 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'bdjobs_dhaka_203',
-      externalId: '1558403',
-      title: 'Enterprise Application Engineer (Java / Microservices)',
-      company: 'Reve Systems',
-      location: 'Badda, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 95000,
-      salaryMax: 145000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Java', 'Spring Boot', 'Microservices', 'PostgreSQL', 'Redis', 'Docker'],
-      description:
-        'Develop telco-grade enterprise communications and SaaS platforms for global telecom operators.',
-      applyUrl: 'https://jobs.bdjobs.com/jobdetails.asp?id=1558403',
-      source: 'Bdjobs Live',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'nextjobz_dhaka_301',
-      externalId: 'nz_301',
-      title: 'Frontend Engineer (Next.js / TypeScript)',
-      company: 'ShareTrip Tech',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 85000,
-      salaryMax: 135000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['TypeScript', 'React', 'Next.js', 'Tailwind CSS', 'REST API'],
-      description:
-        'Craft fast booking interfaces and B2B travel partner portals from Dhaka.',
-      applyUrl: 'https://nextjobz.com.bd/jobs',
-      source: 'Nextjobz BD',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 9 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'nextjobz_dhaka_302',
-      externalId: 'nz_302',
-      title: 'Backend & System Engineer (Node.js / AWS)',
-      company: '10 Minute School Engineering',
-      location: 'Mohakhali, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 90000,
-      salaryMax: 150000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Node.js', 'TypeScript', 'PostgreSQL', 'Redis', 'AWS', 'Docker'],
-      description:
-        'Scale live classroom APIs, exam engines, and cloud systems serving millions of learners across Bangladesh.',
-      applyUrl: 'https://nextjobz.com.bd/jobs',
-      source: 'Nextjobz BD',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 15 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'nextjobz_dhaka_303',
-      externalId: 'nz_303',
-      title: 'Junior System & DevOps Engineer',
-      company: 'Arogga Tech',
-      location: 'Dhanmondi, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 48000,
-      salaryMax: 75000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['Linux', 'Docker', 'AWS', 'CI/CD', 'GitHub Actions'],
-      description:
-        'Support production deployments, container monitoring, and CI/CD pipelines for e-commerce and logistics.',
-      applyUrl: 'https://nextjobz.com.bd/jobs',
-      source: 'Nextjobz BD',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 20 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'bdjobs_dhaka_204',
-      externalId: '1558404',
-      title: 'Application Support & IT Operations Engineer',
-      company: 'MetLife Bangladesh Tech Operations',
-      location: 'Motijheel, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 60000,
-      salaryMax: 95000,
-      salaryCurrency: 'BDT',
-      requiredSkills: [
-        'Application Support',
-        'IT Operations',
-        'SQL Server',
-        'Windows Server',
-        'Active Directory',
-        'Incident Troubleshooting',
-      ],
-      description:
-        'Support enterprise insurance & ERP applications, SQL reporting workflows, user access governance, and production incident resolution.',
-      applyUrl: 'https://jobs.bdjobs.com/jobdetails.asp?id=1558404',
-      source: 'Bdjobs Live',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'li_dhaka_soc_115',
-      externalId: '4192837115',
-      title: 'Junior SOC Analyst (Security Operations / SIEM)',
-      company: 'Beetles Cyber Security',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 45000,
-      salaryMax: 75000,
-      salaryCurrency: 'BDT',
-      requiredSkills: [
-        'SIEM',
-        'Log Analysis',
-        'Incident Triage',
-        'Threat Intelligence',
-        'Linux',
-        'TCP/IP',
-      ],
-      description:
-        'Monitor SIEM alerts, investigate Windows/Linux security events, perform alert triage, and escalate confirmed security incidents.',
-      applyUrl: 'https://bd.linkedin.com/jobs/view/4192837115/',
-      source: 'LinkedIn Feed',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'nextjobz_dhaka_304',
-      externalId: 'nz_304',
-      title: 'IT Operations & Windows/Linux System Specialist',
-      company: 'BRAC IT Services Ltd.',
-      location: 'Mohakhali, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 55000,
-      salaryMax: 90000,
-      salaryCurrency: 'BDT',
-      requiredSkills: [
-        'IT Operations',
-        'Windows Server',
-        'Active Directory',
-        'Linux',
-        'TCP/IP',
-        'SQL',
-      ],
-      description:
-        'Manage Active Directory, Windows/Ubuntu servers, TCP/IP networking, access control, and enterprise application stability.',
-      applyUrl: 'https://nextjobz.com.bd/jobs',
-      source: 'Nextjobz BD',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
-    },
-    {
-      id: 'bdjobs_dhaka_205',
-      externalId: '1558405',
-      title: 'Data, SQL Reporting & Python ETL Engineer',
-      company: 'Kona Software Lab Ltd.',
-      location: 'Gulshan 1, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 65000,
-      salaryMax: 105000,
-      salaryCurrency: 'BDT',
-      requiredSkills: ['SQL', 'SQL Server', 'MariaDB', 'Python', 'ETL', 'REST API'],
-      description:
-        'Build automated Python ETL pipelines, optimize SQL Server/MariaDB queries, and validate operational data workflows.',
-      applyUrl: 'https://jobs.bdjobs.com/jobdetails.asp?id=1558405',
-      source: 'Bdjobs Live',
-      easyApply: true,
-      postedAt: new Date(Date.now() - 11 * 3600 * 1000).toISOString(),
-    },
-  ];
-
-  return entries.map((e) => ({ ...e, syncedAt: nowIso }));
-}
-
 interface StoreData {
   profile: CandidateProfile;
   jobs: JobListing[];
@@ -760,9 +588,7 @@ interface StoreData {
 }
 
 function createInitialStore(): StoreData {
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const jobs = buildLinkedInSeedJobs(nowIso);
+  const nowIso = new Date().toISOString();
 
   const shantoSkills = [
     'C#',
@@ -799,203 +625,89 @@ function createInitialStore(): StoreData {
     'Incident Triage',
     'Threat Intelligence',
     'Vulnerability Management',
+    'B2B Sales',
+    'Business Development',
+    'Account Management',
+    'Client Relationship',
+    'CRM',
+    'SQL Reporting',
+    'Stakeholder Communication',
+    'Digital Marketing',
+    'Market Research',
+    'Query Optimization',
+    'Python Automation',
+    'Elastic',
+    'Wazuh',
+    'OAuth',
+    'OIDC',
+    'LLM-assisted workflows',
   ];
 
   const defaultResume: ResumeInfo = {
-    id: 'res_shanto_pdf_1',
-    filename: 'Shah_Istiak_Shanto__4__07c3bc37.pdf',
+    id: 'res_shanto_pdf_2',
+    filename: 'Shah_Istiak_Shanto_Resume_7ca50946.pdf',
     mimeType: 'application/pdf',
-    sizeBytes: 535600,
+    sizeBytes: 398810,
     uploadedAt: nowIso,
-    fileUrl: '/assets/aistudio/Shah_Istiak_Shanto__4__07c3bc37.pdf',
+    fileUrl: '/assets/aistudio/Shah_Istiak_Shanto_Resume_7ca50946.pdf',
     extractedText:
-      'SHAH ISTIAK SHANTO — IT Operations | Application Support | Software Engineer (.NET / JS) | SOC Analyst Candidate. Dhaka, Bangladesh (+8801748008483, istiak2426@gmail.com, shahistiakshanto.netlify.app). 5+ years of experience at Prothom Alo (Enterprise Application Executive), bdnews24.com (Junior Software Engineer), and Walton Digi-Tech Industries Ltd. (IT Intern — Jonoshumari 2022 400k+ tablets). Core Stack: C#, ASP.NET, JavaScript, React, Next.js, Node.js, Tailwind CSS, Python, SQL Server, MariaDB, MongoDB, Supabase, ETL, REST API, Docker, Git, Windows Server, Active Directory, Ubuntu/Linux, TCP/IP, SIEM/Log Analysis, Incident Triage.',
+      'SHAH ISTIAK SHANTO — I find what’s slowing business down, and fix it. Dhaka, Bangladesh (+8801748008483, istiak2426@gmail.com, shahistiakshanto.netlify.app). HOW I WORK: Listen for the pain between editorial/business/infrastructure teams, translate technical findings into plain language for faster decisions, map broken data/manual work/slow reports to clear working fixes. TOOLKIT: Data (SQL Server, MariaDB, SQL reporting, query optimization, ETL, data validation), Automation & Software (Python, C#, JavaScript, ASP.NET, Node.js, REST APIs, Git), Systems (Windows Server, Linux, enterprise application support, user access management), Learning (Elastic/Wazuh log analysis, OAuth/OIDC, LLM-assisted workflows). PROBLEMS SOLVED: Rebuilt slow SQL reports & optimized queries; automated recurring data transformation with Python; validated production data & coordinated fixes; integrated REST APIs & editorial features at bdnews24.com; supported deployment on 400,000+ tablets for Jonoshumari 2022 at Walton Digi-Tech. EXPERIENCE: Enterprise Application Executive at Prothom Alo (Mar 2024 – Present); Junior Software Engineer at bdnews24.com (Jun 2022 – Feb 2024); IT Intern at Walton Digi-Tech Industries Ltd. (Jan 2022 – Jun 2022). EDUCATION: B.Sc. in CSE (BUBT, 2015–2019, CGPA 2.95/4.00); HSC Bangladesh Navy College (2012–2014, GPA 4.80/5.00).',
     extractedSkills: shantoSkills,
+  };
+
+  const defaultCvTemplate: CvTemplateInfo = {
+    id: 'tpl_shanto_v2',
+    filename: 'Shah_Istiak_Shanto_Resume_Template.txt',
+    mimeType: 'text/plain',
+    uploadedAt: nowIso,
+    updatedAt: nowIso,
+    templateText: DEFAULT_CV_TEMPLATE_TEXT,
+    coverLetterTemplateText: DEFAULT_COVER_LETTER_TEMPLATE_TEXT,
   };
 
   const profile: CandidateProfile = {
     fullName: 'Shah Istiak Shanto',
     headline:
-      'IT Operations · Enterprise Application Support · Software Engineer (.NET / JS) · SOC Analyst',
+      "I find what's slowing business down, and fix it · IT Ops, SQL/Python Automation & Software",
     phone: '+8801748008483',
     portfolioUrl: 'https://shahistiakshanto.netlify.app/',
     linkedinUrl: 'https://www.linkedin.com/in/istiak2426',
     githubUrl: 'https://github.com/istiak2426',
     targetQuery:
-      'Frontend, Backend, Enterprise Application, System, DevOps, IT Operations, Application Support, SOC Analyst',
+      'Software Engineer, Frontend, Backend, IT Operations, Application Support, System Engineer, SOC Analyst, Sales, Marketing, Business Development',
     targetLocation: 'Dhaka, Bangladesh',
+    includeSalesMarketing: true,
     skills: shantoSkills,
     mustHaveSkills: [],
-    minSkillMatchPct: 50,
+    minSkillMatchPct: 35,
     salaryCurrency: 'BDT',
     minSalary: 40000,
     maxSalary: null,
-    includeUndisclosedSalary: false,
+    includeUndisclosedSalary: true,
     preferredWorkMode: 'Any',
     autoApplyAfterSync: false,
     maxAutoApplyPerBatch: 5,
+    followUpCadenceDays: 2,
     coverNoteTemplate:
-      'সম্মানিত নিয়োগ টিম, আমি {{company}}-এ "{{jobTitle}}" পদের জন্য আবেদন করছি। Prothom Alo ও bdnews24.com-এ {{matchedSkills}} নিয়ে ৫+ বছরের এন্টারপ্রাইজ অ্যাপ্লিকেশন সাপোর্ট, সফটওয়্যার ডেভেলপমেন্ট ও SQL/Python অটোমেশনের অভিজ্ঞতা রয়েছে। পর্যালোচনার জন্য আমার রিজিউমি ও পোর্টফোলিও ({{portfolioUrl}}) সংযুক্ত করা হলো। ধন্যবাদ, {{fullName}} ({{phone}})।',
+      'Dear Hiring Team, I am applying for the "{{jobTitle}}" position at {{company}}. With 5+ years of experience at Prothom Alo and bdnews24.com working with {{matchedSkills}}, SQL/Python workflows, and cross-functional teams, I am excited to contribute. Portfolio: {{portfolioUrl}} | Phone: {{phone}}. Best regards, {{fullName}}.',
     notificationEmail: 'istiak2426@gmail.com',
     notifyOnSubmit: true,
     notifyOnStatusUpdate: true,
     enabledSources: DEFAULT_ENABLED_SOURCES,
     activeResume: defaultResume,
+    cvTemplate: defaultCvTemplate,
   };
-
-  const initialApps: ApplicationRecord[] = [
-    {
-      id: 'app_seed_1',
-      jobId: 'dhaka_ea_108',
-      jobTitle: 'Enterprise Application Developer (.NET / SQL)',
-      company: 'Datasoft Systems Bangladesh',
-      location: 'Karwan Bazar, Dhaka, Bangladesh',
-      workMode: 'On-site',
-      salaryMin: 95000,
-      salaryMax: 145000,
-      salaryCurrency: 'BDT',
-      applyUrl: 'https://www.linkedin.com/jobs/view/4192837108/',
-      source: 'LinkedIn Feed',
-      status: 'Interview',
-      appliedAt: new Date(now.getTime() - 6 * 86400 * 1000).toISOString(),
-      updatedAt: new Date(now.getTime() - 1 * 86400 * 1000).toISOString(),
-      submissionMethod: 'Auto-Applied',
-      resumeFilename: defaultResume.filename,
-      matchedSkills: ['C#', '.NET', 'SQL', 'REST API', 'Docker'],
-      skillMatchPct: 83,
-      tailoredCoverNote:
-        'সম্মানিত নিয়োগ টিম, আমি Datasoft Systems Bangladesh-এ Enterprise Application Developer (.NET / SQL) পদের জন্য আবেদন করছি। পোর্টফোলিও: https://shahistiakshanto.netlify.app/',
-      nextFollowUpAt: new Date(now.getTime() - 2 * 3600 * 1000).toISOString(),
-      followUpCompleted: false,
-      recruiterName: 'তাসনিম আহমেদ',
-      recruiterEmail: 'tasnim.hr@datasoft-bd.example',
-      notes: 'টেকনিক্যাল স্ক্রিনিং সম্পন্ন; SQL Server অপ্টিমাইজেশন ও ASP.NET আর্কিটেকচার রাউন্ড নির্ধারিত।',
-      timeline: [
-        {
-          id: 'evt_1',
-          timestamp: new Date(now.getTime() - 6 * 86400 * 1000).toISOString(),
-          type: 'APPLIED',
-          title: 'রিজিউমি দিয়ে স্বয়ংক্রিয় আবেদন',
-          detail: `${defaultResume.filename} সংযুক্ত করা হয়েছে (৮৩% দক্ষতা মিল)।`,
-        },
-        {
-          id: 'evt_2',
-          timestamp: new Date(now.getTime() - 3 * 86400 * 1000).toISOString(),
-          type: 'STATUS_CHANGED',
-          title: 'ধাপ পরিবর্তন: স্ক্রিনিং',
-          detail: 'রিক্রুটার LinkedIn-এর মাধ্যমে যোগাযোগ করেছেন।',
-        },
-        {
-          id: 'evt_3',
-          timestamp: new Date(now.getTime() - 1 * 86400 * 1000).toISOString(),
-          type: 'STATUS_CHANGED',
-          title: 'ধাপ পরিবর্তন: ইন্টারভিউ',
-          detail: 'প্রাথমিক রাউন্ড উত্তীর্ণ; চূড়ান্ত প্যানেল নির্ধারিত হচ্ছে।',
-        },
-      ],
-    },
-    {
-      id: 'app_seed_2',
-      jobId: 'bdjobs_dhaka_204',
-      jobTitle: 'Application Support & IT Operations Engineer',
-      company: 'MetLife Bangladesh Tech Operations',
-      location: 'Motijheel, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 60000,
-      salaryMax: 95000,
-      salaryCurrency: 'BDT',
-      applyUrl: 'https://jobs.bdjobs.com/jobdetails.asp?id=1558404',
-      source: 'Bdjobs Live',
-      status: 'Screening',
-      appliedAt: new Date(now.getTime() - 4 * 86400 * 1000).toISOString(),
-      updatedAt: new Date(now.getTime() - 2 * 86400 * 1000).toISOString(),
-      submissionMethod: 'Auto-Applied',
-      resumeFilename: defaultResume.filename,
-      matchedSkills: [
-        'Application Support',
-        'IT Operations',
-        'SQL Server',
-        'Windows Server',
-        'Active Directory',
-        'Incident Troubleshooting',
-      ],
-      skillMatchPct: 100,
-      tailoredCoverNote:
-        'সম্মানিত নিয়োগ টিম, MetLife Bangladesh-এ Application Support & IT Operations Engineer পদের জন্য আবেদন জমা দেওয়া হয়েছে।',
-      nextFollowUpAt: new Date(now.getTime() + 1 * 86400 * 1000).toISOString(),
-      followUpCompleted: false,
-      recruiterName: 'রাফিউল করিম',
-      recruiterEmail: 'rafiul.talent@metlifebd.example',
-      notes: 'প্রাথমিক কল সম্পন্ন; এন্টারপ্রাইজ অ্যাপ্লিকেশন সাপোর্ট ও SQL রিপোর্টিং নিয়ে ফলো-আপ করুন।',
-      timeline: [
-        {
-          id: 'evt_4',
-          timestamp: new Date(now.getTime() - 4 * 86400 * 1000).toISOString(),
-          type: 'APPLIED',
-          title: 'রিজিউমি দিয়ে স্বয়ংক্রিয় আবেদন',
-          detail: `${defaultResume.filename} সংযুক্ত করা হয়েছে (১০০% দক্ষতা মিল)।`,
-        },
-        {
-          id: 'evt_5',
-          timestamp: new Date(now.getTime() - 2 * 86400 * 1000).toISOString(),
-          type: 'STATUS_CHANGED',
-          title: 'ধাপ পরিবর্তন: স্ক্রিনিং',
-          detail: 'রিক্রুটারের সাথে পরিচিতি কলের সময় নির্ধারিত হয়েছে।',
-        },
-      ],
-    },
-    {
-      id: 'app_seed_3',
-      jobId: 'nextjobz_dhaka_301',
-      jobTitle: 'Frontend Engineer (Next.js / TypeScript)',
-      company: 'ShareTrip Tech',
-      location: 'Banani, Dhaka, Bangladesh',
-      workMode: 'Hybrid',
-      salaryMin: 85000,
-      salaryMax: 135000,
-      salaryCurrency: 'BDT',
-      applyUrl: 'https://nextjobz.com.bd/jobs',
-      source: 'Nextjobz BD',
-      status: 'Applied',
-      appliedAt: new Date(now.getTime() - 3 * 86400 * 1000).toISOString(),
-      updatedAt: new Date(now.getTime() - 3 * 86400 * 1000).toISOString(),
-      submissionMethod: 'Auto-Applied',
-      resumeFilename: defaultResume.filename,
-      matchedSkills: ['React', 'Next.js', 'Tailwind CSS', 'REST API'],
-      skillMatchPct: 80,
-      tailoredCoverNote:
-        'সম্মানিত নিয়োগ টিম, ShareTrip Tech-এ Frontend Engineer (Next.js / TypeScript) পদের জন্য আবেদন জমা দেওয়া হয়েছে। পোর্টফোলিও: https://shahistiakshanto.netlify.app/',
-      nextFollowUpAt: new Date(now.getTime() + 2 * 86400 * 1000).toISOString(),
-      followUpCompleted: false,
-      recruiterName: '',
-      recruiterEmail: '',
-      notes: 'Nextjobz BD-এর মাধ্যমে জমা হয়েছে; ২ দিন পর ফলো-আপ নির্ধারিত।',
-      timeline: [
-        {
-          id: 'evt_6',
-          timestamp: new Date(now.getTime() - 3 * 86400 * 1000).toISOString(),
-          type: 'APPLIED',
-          title: 'রিজিউমি দিয়ে স্বয়ংক্রিয় আবেদন',
-          detail: `${defaultResume.filename} সংযুক্ত করা হয়েছে (৮০% দক্ষতা মিল)।`,
-        },
-      ],
-    },
-  ];
 
   return {
     profile,
-    jobs,
-    applications: initialApps,
+    jobs: [],
+    applications: [],
     notifications: [],
     syncMeta: {
-      lastSyncedAt: nowIso,
-      liveSourcesQueried: ['LinkedIn Feed', 'Bdjobs Live', 'Nextjobz BD'],
-      liveCounts: {
-        'LinkedIn Feed': jobs.filter((j) => j.source === 'LinkedIn Feed').length,
-        'Bdjobs Live': jobs.filter((j) => j.source === 'Bdjobs Live').length,
-        'Nextjobz BD': jobs.filter((j) => j.source === 'Nextjobz BD').length,
-      },
-      totalJobs: jobs.length,
+      lastSyncedAt: null,
+      liveSourcesQueried: [],
+      liveCounts: {},
+      totalJobs: 0,
     },
   };
 }
@@ -1006,14 +718,39 @@ function loadStore(): StoreData {
   }
   try {
     if (fs.existsSync(STORE_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')) as StoreData;
       if (parsed && parsed.profile && Array.isArray(parsed.jobs)) {
-        memoryStore = parsed as StoreData;
+        const fresh = createInitialStore();
+        // Migrate old default CV & template seamlessly to latest Shah_Istiak_Shanto_Resume_7ca50946.pdf
+        if (
+          !parsed.profile.activeResume ||
+          parsed.profile.activeResume.id === 'res_shanto_pdf_1' ||
+          parsed.profile.activeResume.filename === 'Shah_Istiak_Shanto__4__07c3bc37.pdf'
+        ) {
+          parsed.profile.activeResume = fresh.profile.activeResume;
+          parsed.profile.headline = fresh.profile.headline;
+          parsed.profile.skills = Array.from(
+            new Set([...(parsed.profile.skills || []), ...fresh.profile.skills])
+          );
+        }
+        if (
+          !parsed.profile.cvTemplate ||
+          parsed.profile.cvTemplate.id === 'tpl_shanto_default'
+        ) {
+          parsed.profile.cvTemplate = fresh.profile.cvTemplate;
+        }
+        if (parsed.profile.includeSalesMarketing === undefined) {
+          parsed.profile.includeSalesMarketing = true;
+        }
+        if (!parsed.profile.followUpCadenceDays) {
+          parsed.profile.followUpCadenceDays = 2;
+        }
+        memoryStore = parsed;
         return memoryStore;
       }
     }
   } catch (err) {
-    console.error('store.json পড়তে ব্যর্থ, নতুন ডেটা তৈরি হচ্ছে:', err);
+    console.error('store.json read error, initializing clean store:', err);
   }
   const initial = createInitialStore();
   memoryStore = initial;
@@ -1021,7 +758,7 @@ function loadStore(): StoreData {
     fs.mkdirSync(RESUMES_DIR, { recursive: true });
     fs.writeFileSync(STORE_PATH, JSON.stringify(initial, null, 2));
   } catch (err) {
-    console.error('store.json সংরক্ষণ করা যায়নি, মেমোরিতে সংরক্ষিত হচ্ছে:', err);
+    console.error('store.json write failed, keeping in memory:', err);
   }
   return initial;
 }
@@ -1032,7 +769,7 @@ function saveStore(store: StoreData): void {
     fs.mkdirSync(RESUMES_DIR, { recursive: true });
     fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
   } catch (err) {
-    console.error('store.json সংরক্ষণ করা যায়নি, মেমোরিতে সংরক্ষিত হচ্ছে:', err);
+    console.error('store.json write failed, kept in memory:', err);
   }
 }
 
@@ -1052,7 +789,7 @@ function evaluateJob(job: JobListing, profile: CandidateProfile): JobEvaluation 
   const skillMatchPct =
     job.requiredSkills.length > 0
       ? Math.round((matchedSkills.length / job.requiredSkills.length) * 100)
-      : 100;
+      : 70;
 
   const jobSkillsLower = new Set(job.requiredSkills.map((s) => s.toLowerCase().trim()));
   const mustHaveSatisfied =
@@ -1192,92 +929,462 @@ function renderCoverNote(
       /\{\{portfolioUrl\}\}/g,
       profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'
     )
-    .replace(/\{\{linkedinUrl\}\}/g, profile.linkedinUrl || '')
-    .replace(/\{\{phone\}\}/g, profile.phone || '');
+    .replace(/\{\{linkedinUrl\}\}/g, profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426')
+    .replace(/\{\{phone\}\}/g, profile.phone || '+8801748008483')
+    .replace(/\{\{recruiterNameOrTeam\}\}/g, job.recruiterName || `${job.company} Hiring Team`);
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 5500
+): Promise<Response | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    return res;
+  } catch {
+    return null;
+  }
+}
+
+async function enrichJobFromUrl(job: JobListing): Promise<Partial<JobListing>> {
+  const isLinkedIn = job.applyUrl.includes('linkedin.com/jobs/view');
+  const fetchUrl = isLinkedIn
+    ? `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${job.externalId}`
+    : job.applyUrl;
+
+  const res = await fetchWithTimeout(
+    fetchUrl,
+    {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+    },
+    5500
+  );
+  if (!res || !res.ok) return {};
+  const html = await res.text();
+  if (!html) return {};
+
+  const descSection =
+    html.match(/show-more-less-html__markup[^>]*>([\s\S]*?)<\/div>/i)?.[1] ||
+    html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i)?.[1] ||
+    html;
+
+  const plainDesc = cleanMojibake(descSection.replace(/<[^>]+>/g, ' '))
+    .replace(/\\u003c[^>]+>/g, ' ')
+    .replace(/\\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const companyLiMatch = html.match(/https:\/\/[a-z0-9-]+\.linkedin\.com\/company\/[^"?\s<]+/i);
+  const recruiterCardName =
+    html.match(/message-the-recruiter__cta[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>/i)?.[1] ||
+    html.match(/base-main-card__title[^>]*>([\s\S]*?)<\/h3>/i)?.[1];
+  const recruiterProfileMatch = html.match(
+    /https:\/\/[a-z0-9-]+\.linkedin\.com\/in\/[^"?\s<]+/i
+  );
+
+  const contacts = extractContactDetails(
+    `${plainDesc} ${html.slice(0, 35000)}`,
+    job.company,
+    companyLiMatch?.[0] || job.companyLinkedinUrl
+  );
+  const extraSkills = extractSkillsFromText(`${job.title} ${plainDesc}`);
+  const sal =
+    job.salaryMin || job.salaryMax ? { min: job.salaryMin, max: job.salaryMax } : parseSalaryFromText(plainDesc);
+
+  return {
+    description: plainDesc.length > job.description.length ? plainDesc.slice(0, 1800) : job.description,
+    requiredSkills: extraSkills.length > 0 ? Array.from(new Set([...job.requiredSkills, ...extraSkills])).slice(0, 10) : job.requiredSkills,
+    salaryMin: sal.min,
+    salaryMax: sal.max,
+    recruiterName: recruiterCardName ? cleanMojibake(recruiterCardName.replace(/<[^>]+>/g, '')) : job.recruiterName,
+    recruiterEmail: contacts.recruiterEmail || job.recruiterEmail,
+    recruiterPhone: contacts.recruiterPhone || job.recruiterPhone,
+    companyLinkedinUrl: contacts.companyLinkedinUrl,
+    recruiterLinkedinUrl: recruiterProfileMatch?.[0] || contacts.recruiterLinkedinUrl,
+  };
 }
 
 async function fetchLinkedInGuestJobs(
   keywords: string,
   location: string,
+  includeSalesMarketing: boolean,
   nowIso: string
 ): Promise<JobListing[]> {
-  try {
-    const firstQuery = keywords.split(',')[0]?.trim() || 'Software Engineer';
-    const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=${encodeURIComponent(
-      firstQuery
-    )}&location=${encodeURIComponent(location || 'Dhaka, Bangladesh')}&start=0`;
+  const baseTerms = keywords
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        Accept: 'text/html',
-      },
-    });
-    clearTimeout(timer);
+  const queryTerms = Array.from(
+    new Set([
+      ...baseTerms.slice(0, 4),
+      'Software Engineer',
+      'Application Support',
+      ...(includeSalesMarketing ? ['Sales', 'Marketing'] : []),
+    ])
+  ).slice(0, 6);
 
-    if (!res.ok) return [];
-    const html = await res.text();
-    const cards = html.split('<li').slice(1, 12);
-    const parsed: JobListing[] = [];
+  const rawCards: JobListing[] = [];
 
-    for (const card of cards) {
-      const titleMatch = card.match(/base-search-card__title[^>]*>([\s\S]*?)<\/h3>/);
-      const companyMatch = card.match(
-        /base-search-card__subtitle[^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/
+  await Promise.all(
+    queryTerms.map(async (term) => {
+      const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=${encodeURIComponent(
+        term
+      )}&location=${encodeURIComponent(location || 'Dhaka, Bangladesh')}&start=0`;
+
+      const res = await fetchWithTimeout(
+        url,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            Accept: 'text/html',
+          },
+        },
+        4500
       );
-      const locMatch = card.match(/job-search-card__location[^>]*>([\s\S]*?)<\/span>/);
-      const linkMatch = card.match(/href="(https:\/\/[a-z0-9-]+\.linkedin\.com\/jobs\/view\/[^"?]+)/);
-      const salaryMatch = card.match(/job-search-card__salary-info[^>]*>([\s\S]*?)<\/span>/);
+      if (!res || !res.ok) return;
+      const html = await res.text();
+      const cards = html.split('<li').slice(1, 10);
 
-      if (titleMatch && companyMatch && linkMatch) {
-        const title = titleMatch[1].replace(/<[^>]+>/g, '').trim();
-        const company = companyMatch[1].replace(/<[^>]+>/g, '').trim();
+      for (const card of cards) {
+        const titleMatch = card.match(/base-search-card__title[^>]*>([\s\S]*?)<\/h3>/);
+        const companyMatch = card.match(
+          /base-search-card__subtitle[^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/
+        );
+        const companyUrlMatch = card.match(
+          /href="(https:\/\/[a-z0-9-]+\.linkedin\.com\/company\/[^"?]+)"/i
+        );
+        const locMatch = card.match(/job-search-card__location[^>]*>([\s\S]*?)<\/span>/);
+        const linkMatch = card.match(/href="(https:\/\/[a-z0-9-]+\.linkedin\.com\/jobs\/view\/[^"?]+)/);
+        const salaryMatch = card.match(/job-search-card__salary-info[^>]*>([\s\S]*?)<\/span>/);
+        const timeMatch = card.match(/datetime="([^"]+)"/);
+
+        if (!titleMatch || !companyMatch || !linkMatch) continue;
+
+        const title = cleanMojibake(titleMatch[1].replace(/<[^>]+>/g, ''));
+        const company = cleanMojibake(companyMatch[1].replace(/<[^>]+>/g, ''));
         const loc = locMatch
-          ? locMatch[1].replace(/<[^>]+>/g, '').trim()
-          : location || 'United States';
-        const applyUrl = linkMatch[1].trim();
-        const idNumMatch = applyUrl.match(/(\d+)(?:\/)?$/);
-        const externalId = idNumMatch ? idNumMatch[1] : `${Date.now()}_${parsed.length}`;
-        const sal = salaryMatch
-          ? parseSalaryFromText(salaryMatch[1])
-          : { min: null, max: null, currency: undefined };
-        const roleFallbackSkills = /devops|system|sre/i.test(`${title} ${keywords}`)
-          ? ['Linux', 'Docker', 'AWS', 'CI/CD', 'Kubernetes']
-          : /backend|enterprise/i.test(`${title} ${keywords}`)
-            ? ['Node.js', 'Java', 'PostgreSQL', 'REST API', 'Docker']
-            : ['TypeScript', 'React', 'Next.js', 'Tailwind CSS'];
-        const skills = extractSkillsFromText(`${title} ${keywords}`);
-        const workMode: Exclude<WorkMode, 'Any'> = /remote/i.test(loc)
+          ? cleanMojibake(locMatch[1].replace(/<[^>]+>/g, ''))
+          : location || 'Dhaka, Bangladesh';
+        const roleCategory = classifyRole(title, term, includeSalesMarketing);
+        if (!roleCategory) continue;
+
+        const workMode: Exclude<WorkMode, 'Any'> = /remote/i.test(`${title} ${loc}`)
           ? 'Remote'
-          : /hybrid/i.test(title + loc)
+          : /hybrid/i.test(`${title} ${loc}`)
             ? 'Hybrid'
             : 'On-site';
 
-        parsed.push({
+        if (!isLocationCompatible(loc, location, workMode)) continue;
+
+        const applyUrl = linkMatch[1].trim();
+        const idNumMatch = applyUrl.match(/(\d+)(?:\/)?$/);
+        const externalId = idNumMatch ? idNumMatch[1] : `${Date.now()}_${rawCards.length}`;
+        const sal = salaryMatch
+          ? parseSalaryFromText(cleanMojibake(salaryMatch[1]))
+          : { min: null, max: null, currency: undefined };
+
+        const roleFallbackSkills =
+          roleCategory === 'Sales & Marketing'
+            ? ['B2B Sales', 'Business Development', 'Client Relationship', 'Digital Marketing']
+            : /devops|system|sre/i.test(title)
+              ? ['Linux', 'Docker', 'AWS', 'CI/CD']
+              : /support|operations|soc/i.test(title)
+                ? ['IT Operations', 'Application Support', 'SQL', 'Incident Troubleshooting']
+                : ['JavaScript', 'React', 'Node.js', 'SQL'];
+
+        const skills = extractSkillsFromText(`${title} ${term}`);
+        const contacts = extractContactDetails(card, company, companyUrlMatch?.[1]);
+
+        rawCards.push({
           id: `li_live_${externalId}`,
           externalId,
           title,
           company,
           location: loc,
           workMode,
+          roleCategory,
           salaryMin: sal.min,
           salaryMax: sal.max,
-          salaryCurrency:
-            sal.currency || (/dhaka|bangladesh/i.test(loc) ? 'BDT' : 'USD'),
+          salaryCurrency: sal.currency || (/dhaka|bangladesh/i.test(loc) ? 'BDT' : 'USD'),
           requiredSkills: skills.length > 0 ? skills : roleFallbackSkills,
-          description: `${company}-এ ${title} (${loc}) পদের লাইভ LinkedIn বিজ্ঞপ্তি।`,
+          description: `${company} — ${title} (${loc}) live LinkedIn posting.`,
           applyUrl,
           source: 'LinkedIn Feed',
           easyApply: true,
-          postedAt: nowIso,
+          postedAt: timeMatch ? new Date(timeMatch[1]).toISOString() : nowIso,
           syncedAt: nowIso,
+          companyLinkedinUrl: contacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+          recruiterEmail: contacts.recruiterEmail,
+          recruiterPhone: contacts.recruiterPhone,
         });
       }
-    }
+    })
+  );
+
+  // Deduplicate and enrich top 6 LinkedIn listings for emails, phones, and real descriptions
+  const uniqueMap = new Map<string, JobListing>();
+  for (const item of rawCards) {
+    if (!uniqueMap.has(item.id)) uniqueMap.set(item.id, item);
+  }
+  const unique = Array.from(uniqueMap.values()).slice(0, 18);
+
+  const enrichedTop = await Promise.all(
+    unique.slice(0, 6).map(async (job) => {
+      const extra = await enrichJobFromUrl(job);
+      return { ...job, ...extra };
+    })
+  );
+
+  return [...enrichedTop, ...unique.slice(6)];
+}
+
+async function fetchBdjobsLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const keywords = [
+    'Software',
+    'Frontend',
+    'Backend',
+    'IT Support',
+    'System Engineer',
+    ...(includeSalesMarketing ? ['Sales', 'Marketing', 'Business Development'] : []),
+  ];
+
+  const allItems: JobListing[] = [];
+
+  await Promise.all(
+    keywords.map(async (kw) => {
+      const url = `https://api.bdjobs.com/Jobs/api/JobSearch/GetJobSearch?keyword=${encodeURIComponent(
+        kw
+      )}&isPro=1&pg=1`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          headers: {
+            Referer: 'https://bdjobs.com/',
+            Origin: 'https://bdjobs.com',
+            'User-Agent': 'Mozilla/5.0',
+          },
+        },
+        5500
+      );
+      if (!res || !res.ok) return;
+
+      const data = (await res.json().catch(() => null)) as {
+        data?: Array<Record<string, any>>;
+        premiumData?: Array<Record<string, any>>;
+      } | null;
+      if (!data) return;
+
+      const combined = [...(data.data || []), ...(data.premiumData || [])];
+      for (const item of combined) {
+        const title = cleanMojibake(String(item.jobTitle || ''));
+        const company = cleanMojibake(String(item.companyName || 'Bangladesh Employer'));
+        const descRaw = cleanMojibake(
+          `${item.jobDescription || ''} ${item.eduRec || ''} ${item.jobContext || ''} ${
+            item.experience ? `Experience: ${item.experience}` : ''
+          }`.replace(/<[^>]+>/g, ' ')
+        );
+        const roleCategory = classifyRole(title, descRaw, includeSalesMarketing);
+        if (!roleCategory) continue;
+
+        const loc = cleanMojibake(String(item.location || 'Dhaka, Bangladesh'));
+        const wp = String(item.WorkPlace || '').toLowerCase();
+        const workMode: Exclude<WorkMode, 'Any'> = wp.includes('remote')
+          ? 'Remote'
+          : wp.includes('hybrid')
+            ? 'Hybrid'
+            : 'On-site';
+
+        if (!isLocationCompatible(loc, targetLocation, workMode)) continue;
+
+        const sal = parseSalaryFromText(`${item.Salary || ''} ${descRaw}`);
+        const skills = extractSkillsFromText(`${title} ${descRaw}`);
+        const fallbackSkills =
+          roleCategory === 'Sales & Marketing'
+            ? ['B2B Sales', 'Business Development', 'Client Relationship', 'Stakeholder Communication']
+            : ['IT Operations', 'Application Support', 'SQL', 'REST API'];
+
+        const contacts = extractContactDetails(`${descRaw} ${item.jobContext || ''}`, company);
+
+        allItems.push({
+          id: `bdjobs_live_${item.Jobid}`,
+          externalId: String(item.Jobid),
+          title,
+          company,
+          location: loc,
+          workMode,
+          roleCategory,
+          salaryMin: sal.min,
+          salaryMax: sal.max,
+          salaryCurrency: sal.currency || 'BDT',
+          requiredSkills: skills.length > 0 ? skills.slice(0, 8) : fallbackSkills,
+          description: descRaw.slice(0, 600) || `${company} — ${title} (${loc})`,
+          applyUrl: `https://bdjobs.com/h/details/${item.Jobid}`,
+          source: 'Bdjobs Live',
+          easyApply: Boolean(item.OnlineJob),
+          postedAt: item.publishDate ? new Date(item.publishDate).toISOString() : nowIso,
+          syncedAt: nowIso,
+          recruiterEmail: contacts.recruiterEmail,
+          recruiterPhone: contacts.recruiterPhone,
+          companyLinkedinUrl: contacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+        });
+      }
+    })
+  );
+
+  const uniqueMap = new Map<string, JobListing>();
+  for (const job of allItems) {
+    if (!uniqueMap.has(job.id)) uniqueMap.set(job.id, job);
+  }
+  return Array.from(uniqueMap.values()).slice(0, 28);
+}
+
+async function fetchNextjobzLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  try {
+    const pages = ['https://nextjobz.com.bd/jobs'];
+    const discoveredPaths = new Set<string>();
+
+    await Promise.all(
+      pages.map(async (pageUrl) => {
+        const res = await fetchWithTimeout(
+          pageUrl,
+          { headers: { 'User-Agent': 'Mozilla/5.0' } },
+          5500
+        );
+        if (!res || !res.ok) return;
+        const html = await res.text();
+        const matches = [...html.matchAll(/\/jobs\/([a-z0-9-]+-IJOB\d+)/gi)];
+        for (const m of matches) {
+          discoveredPaths.add(m[0]);
+        }
+      })
+    );
+
+    const candidatePaths = Array.from(discoveredPaths).filter((relPath) => {
+      const slugTitle = relPath
+        .replace(/^\/jobs\//i, '')
+        .replace(/-IJOB\d+$/i, '')
+        .replace(/-/g, ' ');
+      return classifyRole(slugTitle, '', includeSalesMarketing) !== null;
+    });
+
+    const parsed: JobListing[] = [];
+    await Promise.all(
+      candidatePaths.slice(0, 10).map(async (relPath) => {
+        const fullUrl = `https://nextjobz.com.bd${relPath}`;
+        const res = await fetchWithTimeout(
+          fullUrl,
+          { headers: { 'User-Agent': 'Mozilla/5.0' } },
+          5500
+        );
+        if (!res || !res.ok) return;
+        const html = await res.text();
+
+        const ldMatch = html.match(
+          /<script type="application\/ld\+json">([\s\S]*?)<\/script>/i
+        );
+        let ld: Record<string, any> | null = null;
+        if (ldMatch) {
+          try {
+            ld = JSON.parse(ldMatch[1]);
+          } catch {
+            ld = null;
+          }
+        }
+
+        const fallbackTitle = cleanMojibake(
+          html.match(/<title>([^<]+)<\/title>/i)?.[1]?.split(' at ')?.[0] ||
+            relPath.replace(/^\/jobs\//, '').replace(/-IJOB\d+$/, '').replace(/-/g, ' ')
+        );
+        const title = cleanMojibake(String(ld?.title || fallbackTitle));
+        const company = cleanMojibake(
+          String(
+            ld?.hiringOrganization?.name ||
+              html.match(/<title>[^<]+ at ([^–|-]+)/i)?.[1] ||
+              'Nextjobz Employer'
+          )
+        );
+        const loc = cleanMojibake(
+          String(
+            ld?.jobLocation?.address?.addressLocality ||
+              ld?.jobLocation?.address?.addressRegion ||
+              'Dhaka, Bangladesh'
+          )
+        );
+        const plainDesc = cleanMojibake(
+          String(ld?.description || '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+        );
+
+        const roleCategory = classifyRole(title, plainDesc, includeSalesMarketing);
+        if (!roleCategory) return;
+
+        const workMode: Exclude<WorkMode, 'Any'> = /remote/i.test(`${title} ${loc}`)
+          ? 'Remote'
+          : /hybrid/i.test(`${title} ${plainDesc}`)
+            ? 'Hybrid'
+            : 'On-site';
+
+        if (!isLocationCompatible(`${loc} ${title}`, targetLocation, workMode)) return;
+
+        const sal = parseSalaryFromText(plainDesc);
+        const skills = extractSkillsFromText(`${title} ${plainDesc}`);
+        const fallbackSkills =
+          roleCategory === 'Sales & Marketing'
+            ? ['Digital Marketing', 'B2B Sales', 'Social Media Marketing', 'Client Relationship']
+            : ['IT Operations', 'JavaScript', 'SQL', 'REST API'];
+
+        const contacts = extractContactDetails(plainDesc, company);
+        const ijobId = relPath.match(/IJOB\d+/i)?.[0] || relPath;
+
+        parsed.push({
+          id: `nextjobz_${ijobId}`,
+          externalId: ijobId,
+          title,
+          company,
+          location: loc.includes('Bangladesh') ? loc : `${loc}, Bangladesh`,
+          workMode,
+          roleCategory,
+          salaryMin: sal.min,
+          salaryMax: sal.max,
+          salaryCurrency: sal.currency || 'BDT',
+          requiredSkills: skills.length > 0 ? skills.slice(0, 8) : fallbackSkills,
+          description: plainDesc.slice(0, 700) || `${company} — ${title}`,
+          applyUrl: fullUrl,
+          source: 'Nextjobz BD',
+          easyApply: true,
+          postedAt: ld?.datePosted ? new Date(ld.datePosted).toISOString() : nowIso,
+          syncedAt: nowIso,
+          recruiterEmail: contacts.recruiterEmail,
+          recruiterPhone: contacts.recruiterPhone,
+          companyLinkedinUrl: contacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+        });
+      })
+    );
 
     return parsed;
   } catch {
@@ -1285,413 +1392,555 @@ async function fetchLinkedInGuestJobs(
   }
 }
 
-async function fetchRemotiveLiveJobs(keywords: string, nowIso: string): Promise<JobListing[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const url = `https://remotive.com/api/remote-jobs?category=software-dev&limit=24&search=${encodeURIComponent(
-      keywords.split(',')[0]?.trim().split(' ')[0] || ''
-    )}`;
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
+async function fetchRemotiveLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const categories = [
+    'software-development',
+    'information-technology',
+    'devops',
+    ...(includeSalesMarketing ? ['marketing', 'sales', 'business-development'] : []),
+  ];
 
-    if (!res.ok) return [];
-    const data = (await res.json()) as { jobs?: Array<Record<string, any>> };
-    const list = (Array.isArray(data.jobs) ? data.jobs : []).filter((item) =>
-      isTargetEngineeringRole(String(item.title || ''), (item.tags || []).join(' '))
-    );
+  const all: JobListing[] = [];
 
-    return list.slice(0, 12).map((item) => {
-      const plainDesc = String(item.description || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const sal = parseSalaryFromText(`${item.salary || ''} ${plainDesc}`);
-      const skills = extractSkillsFromText(
-        `${item.title} ${plainDesc} ${(item.tags || []).join(' ')}`
-      );
+  await Promise.all(
+    categories.map(async (cat) => {
+      const url = `https://remotive.com/api/remote-jobs?category=${cat}&limit=16`;
+      const res = await fetchWithTimeout(url, {}, 5000);
+      if (!res || !res.ok) return;
 
-      return {
-        id: `remotive_${item.id}`,
-        externalId: String(item.id),
-        title: String(item.title || 'Software Engineer'),
-        company: String(item.company_name || 'Technology Partner'),
-        location: String(item.candidate_required_location || 'Remote'),
-        workMode: 'Remote',
-        salaryMin: sal.min,
-        salaryMax: sal.max,
-        salaryCurrency: sal.currency || 'USD',
-        requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'React'],
-        description: plainDesc.slice(0, 420),
-        applyUrl: String(item.url || 'https://remotive.com'),
-        source: 'Remotive Live',
-        easyApply: false,
-        postedAt: item.publication_date
-          ? new Date(item.publication_date).toISOString()
-          : nowIso,
-        syncedAt: nowIso,
-      };
-    });
-  } catch {
-    return [];
-  }
-}
+      const data = (await res.json().catch(() => null)) as {
+        jobs?: Array<Record<string, any>>;
+      } | null;
+      if (!data || !Array.isArray(data.jobs)) return;
 
-async function fetchBdjobsLiveJobs(nowIso: string): Promise<JobListing[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(
-      'https://api.bdjobs.com/Jobs/api/JobSearch/GetJobSearch?fcat=8&LId=1&pg=1',
-      {
-        signal: controller.signal,
-        headers: {
-          Referer: 'https://jobs.bdjobs.com/',
-          Origin: 'https://jobs.bdjobs.com',
-          'User-Agent': 'Mozilla/5.0',
-        },
+      for (const item of data.jobs) {
+        const title = cleanMojibake(String(item.title || ''));
+        const company = cleanMojibake(String(item.company_name || 'Remote Employer'));
+        const loc = cleanMojibake(String(item.candidate_required_location || 'Remote'));
+        const roleCategory = classifyRole(title, '', includeSalesMarketing);
+        if (!roleCategory) continue;
+        if (!isLocationCompatible(`${loc} ${title}`, targetLocation, 'Remote')) continue;
+
+        const plainDesc = cleanMojibake(String(item.description || '').replace(/<[^>]+>/g, ' '));
+        const sal = parseSalaryFromText(`${item.salary || ''} ${plainDesc}`);
+        const skills = extractSkillsFromText(
+          `${title} ${plainDesc} ${(item.tags || []).join(' ')}`
+        );
+        const contacts = extractContactDetails(plainDesc, company);
+        const fallbackSkills =
+          roleCategory === 'Sales & Marketing'
+            ? ['B2B Sales', 'Digital Marketing', 'Lead Generation', 'CRM']
+            : ['TypeScript', 'React', 'Node.js', 'Docker'];
+
+        all.push({
+          id: `remotive_${item.id}`,
+          externalId: String(item.id),
+          title,
+          company,
+          location: loc || 'Worldwide Remote',
+          workMode: 'Remote',
+          roleCategory,
+          salaryMin: sal.min,
+          salaryMax: sal.max,
+          salaryCurrency: sal.currency || 'USD',
+          requiredSkills: skills.length > 0 ? skills.slice(0, 8) : fallbackSkills,
+          description: plainDesc.slice(0, 600),
+          applyUrl: String(item.url || 'https://remotive.com'),
+          source: 'Remotive Live',
+          easyApply: false,
+          postedAt: item.publication_date
+            ? new Date(item.publication_date).toISOString()
+            : nowIso,
+          syncedAt: nowIso,
+          recruiterEmail: contacts.recruiterEmail,
+          recruiterPhone: contacts.recruiterPhone,
+          companyLinkedinUrl: contacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+        });
       }
-    );
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      data?: Array<Record<string, any>>;
-      premiumData?: Array<Record<string, any>>;
-    };
-    const combined = [...(data.data || []), ...(data.premiumData || [])];
-    const techItems = combined.filter((item) =>
-      isTargetEngineeringRole(String(item.jobTitle || ''), String(item.jobDescription || ''))
-    );
+    })
+  );
 
-    return techItems.slice(0, 12).map((item) => {
-      const desc = String(item.jobDescription || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const sal = parseSalaryFromText(`${item.Salary || ''} ${desc}`);
-      const skills = extractSkillsFromText(`${item.jobTitle} ${desc}`);
-      const wp = String(item.WorkPlace || '').toLowerCase();
-      const workMode: Exclude<WorkMode, 'Any'> = wp.includes('remote')
-        ? 'Remote'
-        : wp.includes('hybrid')
-          ? 'Hybrid'
-          : 'On-site';
-
-      return {
-        id: `bdjobs_live_${item.Jobid}`,
-        externalId: String(item.Jobid),
-        title: String(item.jobTitle || 'IT / Software Engineer'),
-        company: String(item.companyName || 'Bangladesh Tech Company'),
-        location: String(item.location || 'Dhaka, Bangladesh'),
-        workMode,
-        salaryMin: sal.min,
-        salaryMax: sal.max,
-        salaryCurrency: sal.currency || 'BDT',
-        requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['Linux', 'REST API', 'SQL'],
-        description: desc.slice(0, 400),
-        applyUrl: `https://jobs.bdjobs.com/jobdetails.asp?id=${item.Jobid}`,
-        source: 'Bdjobs Live',
-        easyApply: Boolean(item.OnlineJob),
-        postedAt: item.publishDate ? new Date(item.publishDate).toISOString() : nowIso,
-        syncedAt: nowIso,
-      };
-    });
-  } catch {
-    return [];
+  const unique = new Map<string, JobListing>();
+  for (const j of all) {
+    if (!unique.has(j.id)) unique.set(j.id, j);
   }
+  return Array.from(unique.values()).slice(0, 18);
 }
 
-async function fetchRemoteOkLiveJobs(nowIso: string): Promise<JobListing[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('https://remoteok.com/api', {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as Array<Record<string, any>>;
-    const items = (Array.isArray(data) ? data.slice(1) : []).filter((item) =>
-      isTargetEngineeringRole(
-        String(item.position || ''),
-        Array.isArray(item.tags) ? item.tags.join(' ') : ''
-      )
-    );
+async function fetchRemoteOkLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const res = await fetchWithTimeout(
+    'https://remoteok.com/api',
+    { headers: { 'User-Agent': 'Mozilla/5.0' } },
+    5000
+  );
+  if (!res || !res.ok) return [];
+  const data = (await res.json().catch(() => null)) as Array<Record<string, any>> | null;
+  if (!Array.isArray(data)) return [];
 
-    return items.slice(0, 12).map((item) => {
-      const plainDesc = String(item.description || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const rawMin = typeof item.salary_min === 'number' && item.salary_min > 0 ? item.salary_min : null;
-      const rawMax = typeof item.salary_max === 'number' && item.salary_max > 0 ? item.salary_max : rawMin;
-      const parsedSal = rawMin ? { min: rawMin, max: rawMax } : parseSalaryFromText(plainDesc);
-      const tags = Array.isArray(item.tags) ? item.tags.join(' ') : '';
-      const skills = extractSkillsFromText(`${item.position} ${tags} ${plainDesc}`);
+  const parsed: JobListing[] = [];
+  for (const item of data.slice(1)) {
+    const title = cleanMojibake(String(item.position || ''));
+    const company = cleanMojibake(String(item.company || 'Remote Partner'));
+    const loc = cleanMojibake(String(item.location || 'Worldwide Remote'));
+    const roleCategory = classifyRole(title, '', includeSalesMarketing);
+    if (!roleCategory) continue;
+    if (!isLocationCompatible(`${loc} ${title}`, targetLocation, 'Remote')) continue;
 
-      return {
-        id: `remoteok_${item.id}`,
-        externalId: String(item.id),
-        title: String(item.position || 'Software Engineer'),
-        company: String(item.company || 'Remote Partner'),
-        location: String(item.location || 'Worldwide Remote'),
-        workMode: 'Remote',
-        salaryMin: parsedSal.min,
-        salaryMax: parsedSal.max,
-        salaryCurrency: 'USD',
-        requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'Docker'],
-        description: plainDesc.slice(0, 400),
-        applyUrl: String(item.apply_url || item.url || 'https://remoteok.com'),
-        source: 'RemoteOK Live',
-        easyApply: false,
-        postedAt: item.date ? new Date(item.date).toISOString() : nowIso,
-        syncedAt: nowIso,
-      };
+    const plainDesc = cleanMojibake(String(item.description || '').replace(/<[^>]+>/g, ' '));
+    const rawMin = typeof item.salary_min === 'number' && item.salary_min > 0 ? item.salary_min : null;
+    const rawMax = typeof item.salary_max === 'number' && item.salary_max > 0 ? item.salary_max : rawMin;
+    const parsedSal = rawMin ? { min: rawMin, max: rawMax } : parseSalaryFromText(plainDesc);
+    const tags = Array.isArray(item.tags) ? item.tags.join(' ') : '';
+    const skills = extractSkillsFromText(`${title} ${tags} ${plainDesc}`);
+    const contacts = extractContactDetails(plainDesc, company);
+
+    parsed.push({
+      id: `remoteok_${item.id}`,
+      externalId: String(item.id),
+      title,
+      company,
+      location: loc || 'Worldwide Remote',
+      workMode: 'Remote',
+      roleCategory,
+      salaryMin: parsedSal.min,
+      salaryMax: parsedSal.max,
+      salaryCurrency: 'USD',
+      requiredSkills:
+        skills.length > 0
+          ? skills.slice(0, 8)
+          : roleCategory === 'Sales & Marketing'
+            ? ['B2B Sales', 'Digital Marketing']
+            : ['TypeScript', 'Docker'],
+      description: plainDesc.slice(0, 600),
+      applyUrl: String(item.apply_url || item.url || 'https://remoteok.com'),
+      source: 'RemoteOK Live',
+      easyApply: false,
+      postedAt: item.date ? new Date(item.date).toISOString() : nowIso,
+      syncedAt: nowIso,
+      recruiterEmail: contacts.recruiterEmail,
+      recruiterPhone: contacts.recruiterPhone,
+      companyLinkedinUrl: contacts.companyLinkedinUrl,
+      recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
     });
-  } catch {
-    return [];
   }
+  return parsed.slice(0, 12);
 }
 
-async function fetchJobicyLiveJobs(nowIso: string): Promise<JobListing[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('https://jobicy.com/api/v2/remote-jobs?count=25&industry=dev', {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { jobs?: Array<Record<string, any>> };
-    const list = (Array.isArray(data.jobs) ? data.jobs : []).filter((item) =>
-      isTargetEngineeringRole(String(item.jobTitle || ''), String(item.jobExcerpt || ''))
-    );
+async function fetchJobicyLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const industries = ['dev', ...(includeSalesMarketing ? ['marketing', 'sales'] : [])];
+  const parsed: JobListing[] = [];
 
-    return list.slice(0, 12).map((item) => {
-      const plainDesc = String(item.jobDescription || item.jobExcerpt || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const salMin = typeof item.salaryMin === 'number' && item.salaryMin > 0 ? item.salaryMin : null;
-      const salMax = typeof item.salaryMax === 'number' && item.salaryMax > 0 ? item.salaryMax : salMin;
-      const skills = extractSkillsFromText(`${item.jobTitle} ${plainDesc}`);
-
-      return {
-        id: `jobicy_${item.id}`,
-        externalId: String(item.id),
-        title: String(item.jobTitle || 'Software Engineer'),
-        company: String(item.companyName || 'Global Engineering'),
-        location: String(item.jobGeo || 'Anywhere (Remote)'),
-        workMode: 'Remote',
-        salaryMin: salMin,
-        salaryMax: salMax,
-        salaryCurrency: String(item.salaryCurrency || 'USD'),
-        requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'React', 'CI/CD'],
-        description: plainDesc.slice(0, 400),
-        applyUrl: String(item.url || 'https://jobicy.com'),
-        source: 'Jobicy Live',
-        easyApply: false,
-        postedAt: item.pubDate ? new Date(item.pubDate).toISOString() : nowIso,
-        syncedAt: nowIso,
-      };
-    });
-  } catch {
-    return [];
-  }
-}
-
-async function fetchHimalayasLiveJobs(nowIso: string): Promise<JobListing[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('https://himalayas.app/jobs/api?limit=45', {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { jobs?: Array<Record<string, any>> };
-    const list = (Array.isArray(data.jobs) ? data.jobs : []).filter((item) =>
-      isTargetEngineeringRole(
-        String(item.title || ''),
-        Array.isArray(item.categories) ? item.categories.join(' ') : ''
-      )
-    );
-
-    return list.slice(0, 12).map((item, idx) => {
-      const plainDesc = String(item.description || item.excerpt || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const salMin = typeof item.minSalary === 'number' && item.minSalary > 0 ? item.minSalary : null;
-      const salMax = typeof item.maxSalary === 'number' && item.maxSalary > 0 ? item.maxSalary : salMin;
-      const skills = extractSkillsFromText(
-        `${item.title} ${plainDesc} ${(item.categories || []).join(' ')}`
+  await Promise.all(
+    industries.map(async (ind) => {
+      const res = await fetchWithTimeout(
+        `https://jobicy.com/api/v2/remote-jobs?count=20&industry=${ind}`,
+        { headers: { 'User-Agent': 'Mozilla/5.0' } },
+        5000
       );
-      const locList = Array.isArray(item.locationRestrictions) && item.locationRestrictions.length > 0
-        ? item.locationRestrictions.join(', ')
+      if (!res || !res.ok) return;
+      const data = (await res.json().catch(() => null)) as {
+        jobs?: Array<Record<string, any>>;
+      } | null;
+      if (!data || !Array.isArray(data.jobs)) return;
+
+      for (const item of data.jobs) {
+        const title = cleanMojibake(String(item.jobTitle || ''));
+        const company = cleanMojibake(String(item.companyName || 'Global Team'));
+        const loc = cleanMojibake(String(item.jobGeo || 'Anywhere (Remote)'));
+        const roleCategory = classifyRole(title, '', includeSalesMarketing);
+        if (!roleCategory) continue;
+        if (!isLocationCompatible(`${loc} ${title}`, targetLocation, 'Remote')) continue;
+
+        const plainDesc = cleanMojibake(
+          String(item.jobDescription || item.jobExcerpt || '').replace(/<[^>]+>/g, ' ')
+        );
+        const salMin = typeof item.salaryMin === 'number' && item.salaryMin > 0 ? item.salaryMin : null;
+        const salMax = typeof item.salaryMax === 'number' && item.salaryMax > 0 ? item.salaryMax : salMin;
+        const skills = extractSkillsFromText(`${title} ${plainDesc}`);
+        const contacts = extractContactDetails(plainDesc, company);
+
+        parsed.push({
+          id: `jobicy_${item.id}`,
+          externalId: String(item.id),
+          title,
+          company,
+          location: loc,
+          workMode: 'Remote',
+          roleCategory,
+          salaryMin: salMin,
+          salaryMax: salMax,
+          salaryCurrency: String(item.salaryCurrency || 'USD'),
+          requiredSkills:
+            skills.length > 0
+              ? skills.slice(0, 8)
+              : roleCategory === 'Sales & Marketing'
+                ? ['B2B Sales', 'Marketing', 'CRM']
+                : ['TypeScript', 'React', 'CI/CD'],
+          description: plainDesc.slice(0, 600),
+          applyUrl: String(item.url || 'https://jobicy.com'),
+          source: 'Jobicy Live',
+          easyApply: false,
+          postedAt: item.pubDate ? new Date(item.pubDate).toISOString() : nowIso,
+          syncedAt: nowIso,
+          recruiterEmail: contacts.recruiterEmail,
+          recruiterPhone: contacts.recruiterPhone,
+          companyLinkedinUrl: contacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+        });
+      }
+    })
+  );
+
+  const unique = new Map<string, JobListing>();
+  for (const j of parsed) {
+    if (!unique.has(j.id)) unique.set(j.id, j);
+  }
+  return Array.from(unique.values()).slice(0, 14);
+}
+
+async function fetchHimalayasLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const res = await fetchWithTimeout(
+    'https://himalayas.app/jobs/api?limit=50',
+    { headers: { 'User-Agent': 'Mozilla/5.0' } },
+    5000
+  );
+  if (!res || !res.ok) return [];
+  const data = (await res.json().catch(() => null)) as {
+    jobs?: Array<Record<string, any>>;
+  } | null;
+  if (!data || !Array.isArray(data.jobs)) return [];
+
+  const parsed: JobListing[] = [];
+  for (let idx = 0; idx < data.jobs.length; idx++) {
+    const item = data.jobs[idx];
+    const title = cleanMojibake(String(item.title || ''));
+    const company = cleanMojibake(String(item.companyName || 'Remote Tech'));
+    const locList =
+      Array.isArray(item.locationRestrictions) && item.locationRestrictions.length > 0
+        ? cleanMojibake(item.locationRestrictions.join(', '))
         : 'Global Remote';
 
-      return {
-        id: `himalayas_${idx}_${Buffer.from(String(item.guid || item.title)).toString('base64').slice(0, 10)}`,
-        externalId: String(item.guid || idx),
-        title: String(item.title || 'Software Engineer'),
-        company: String(item.companyName || 'Remote Tech'),
-        location: locList,
-        workMode: 'Remote',
-        salaryMin: salMin,
-        salaryMax: salMax,
-        salaryCurrency: String(item.currency || 'USD'),
-        requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'Node.js'],
-        description: plainDesc.slice(0, 400),
-        applyUrl: String(item.applicationLink || item.guid || 'https://himalayas.app'),
-        source: 'Himalayas Live',
-        easyApply: false,
-        postedAt:
-          typeof item.pubDate === 'number'
-            ? new Date(item.pubDate * 1000).toISOString()
-            : nowIso,
-        syncedAt: nowIso,
-      };
+    const roleCategory = classifyRole(title, '', includeSalesMarketing);
+    if (!roleCategory) continue;
+    if (!isLocationCompatible(`${locList} ${title}`, targetLocation, 'Remote')) continue;
+
+    const plainDesc = cleanMojibake(
+      String(item.description || item.excerpt || '').replace(/<[^>]+>/g, ' ')
+    );
+    const salMin = typeof item.minSalary === 'number' && item.minSalary > 0 ? item.minSalary : null;
+    const salMax = typeof item.maxSalary === 'number' && item.maxSalary > 0 ? item.maxSalary : salMin;
+    const skills = extractSkillsFromText(
+      `${title} ${plainDesc} ${(item.categories || []).join(' ')}`
+    );
+    const contacts = extractContactDetails(plainDesc, company);
+
+    parsed.push({
+      id: `himalayas_${idx}_${Buffer.from(String(item.guid || title))
+        .toString('base64')
+        .slice(0, 10)}`,
+      externalId: String(item.guid || idx),
+      title,
+      company,
+      location: locList,
+      workMode: 'Remote',
+      roleCategory,
+      salaryMin: salMin,
+      salaryMax: salMax,
+      salaryCurrency: String(item.currency || 'USD'),
+      requiredSkills:
+        skills.length > 0
+          ? skills.slice(0, 8)
+          : roleCategory === 'Sales & Marketing'
+            ? ['B2B Sales', 'Account Management']
+            : ['TypeScript', 'Node.js'],
+      description: plainDesc.slice(0, 600),
+      applyUrl: String(item.applicationLink || item.guid || 'https://himalayas.app'),
+      source: 'Himalayas Live',
+      easyApply: false,
+      postedAt:
+        typeof item.pubDate === 'number'
+          ? new Date(item.pubDate * 1000).toISOString()
+          : nowIso,
+      syncedAt: nowIso,
+      recruiterEmail: contacts.recruiterEmail,
+      recruiterPhone: contacts.recruiterPhone,
+      companyLinkedinUrl: contacts.companyLinkedinUrl,
+      recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
     });
-  } catch {
-    return [];
   }
+
+  return parsed.slice(0, 12);
 }
 
-async function fetchArbeitnowLiveJobs(nowIso: string): Promise<JobListing[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('https://www.arbeitnow.com/api/job-board-api', {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { data?: Array<Record<string, any>> };
-    const list = (Array.isArray(data.data) ? data.data : []).filter((item) =>
-      isTargetEngineeringRole(
-        String(item.title || ''),
-        Array.isArray(item.tags) ? item.tags.join(' ') : ''
-      )
-    );
+async function fetchArbeitnowLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const res = await fetchWithTimeout(
+    'https://www.arbeitnow.com/api/job-board-api',
+    { headers: { 'User-Agent': 'Mozilla/5.0' } },
+    5000
+  );
+  if (!res || !res.ok) return [];
+  const data = (await res.json().catch(() => null)) as {
+    data?: Array<Record<string, any>>;
+  } | null;
+  if (!data || !Array.isArray(data.data)) return [];
 
-    return list.slice(0, 12).map((item) => {
-      const plainDesc = String(item.description || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const sal = parseSalaryFromText(plainDesc);
-      const skills = extractSkillsFromText(`${item.title} ${plainDesc}`);
-      return {
-        id: `arbeitnow_${item.slug}`,
-        externalId: String(item.slug),
-        title: String(item.title || 'Software Engineer'),
-        company: String(item.company_name || 'Tech Company'),
-        location: String(item.location || (item.remote ? 'Remote' : 'Europe')),
-        workMode: item.remote ? 'Remote' : 'Hybrid',
-        salaryMin: sal.min,
-        salaryMax: sal.max,
-        salaryCurrency: sal.currency || 'USD',
-        requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'Docker', 'Linux'],
-        description: plainDesc.slice(0, 400),
-        applyUrl: String(item.url || 'https://www.arbeitnow.com'),
-        source: 'Arbeitnow Live',
-        easyApply: false,
-        postedAt:
-          typeof item.created_at === 'number'
-            ? new Date(item.created_at * 1000).toISOString()
-            : nowIso,
-        syncedAt: nowIso,
-      };
+  const parsed: JobListing[] = [];
+  for (const item of data.data) {
+    const title = cleanMojibake(String(item.title || ''));
+    const company = cleanMojibake(String(item.company_name || 'Tech Company'));
+    const loc = cleanMojibake(String(item.location || (item.remote ? 'Remote' : 'Europe')));
+    const workMode: Exclude<WorkMode, 'Any'> = item.remote ? 'Remote' : 'Hybrid';
+    const roleCategory = classifyRole(title, '', includeSalesMarketing);
+    if (!roleCategory) continue;
+    if (!isLocationCompatible(`${loc} ${title}`, targetLocation, workMode)) continue;
+
+    const plainDesc = cleanMojibake(String(item.description || '').replace(/<[^>]+>/g, ' '));
+    const sal = parseSalaryFromText(plainDesc);
+    const skills = extractSkillsFromText(`${title} ${plainDesc}`);
+    const contacts = extractContactDetails(plainDesc, company);
+
+    parsed.push({
+      id: `arbeitnow_${item.slug}`,
+      externalId: String(item.slug),
+      title,
+      company,
+      location: loc,
+      workMode,
+      roleCategory,
+      salaryMin: sal.min,
+      salaryMax: sal.max,
+      salaryCurrency: sal.currency || 'USD',
+      requiredSkills: skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'Docker', 'Linux'],
+      description: plainDesc.slice(0, 600),
+      applyUrl: String(item.url || 'https://www.arbeitnow.com'),
+      source: 'Arbeitnow Live',
+      easyApply: false,
+      postedAt:
+        typeof item.created_at === 'number'
+          ? new Date(item.created_at * 1000).toISOString()
+          : nowIso,
+      syncedAt: nowIso,
+      recruiterEmail: contacts.recruiterEmail,
+      recruiterPhone: contacts.recruiterPhone,
+      companyLinkedinUrl: contacts.companyLinkedinUrl,
+      recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
     });
-  } catch {
-    return [];
   }
+
+  return parsed.slice(0, 10);
 }
 
-async function fetchWeWorkRemotelyLiveJobs(nowIso: string): Promise<JobListing[]> {
-  try {
-    const feeds = [
-      'https://weworkremotely.com/categories/remote-programming-jobs.rss',
-      'https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss',
-    ];
-    const results = await Promise.all(
-      feeds.map(async (feedUrl) => {
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 5000);
-          const res = await fetch(feedUrl, {
-            signal: controller.signal,
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-          });
-          clearTimeout(timer);
-          if (!res.ok) return [];
-          const xml = await res.text();
-          const items = xml.split('<item>').slice(1, 8);
-          const parsed: JobListing[] = [];
+async function fetchWeWorkRemotelyLiveJobs(
+  includeSalesMarketing: boolean,
+  targetLocation: string,
+  nowIso: string
+): Promise<JobListing[]> {
+  const feeds = [
+    'https://weworkremotely.com/categories/remote-programming-jobs.rss',
+    'https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss',
+    ...(includeSalesMarketing
+      ? ['https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss']
+      : []),
+  ];
 
-          for (const rawItem of items) {
-            const titleRaw =
-              rawItem.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1]?.trim() ||
-              '';
-            const link = rawItem.match(/<link>([\s\S]*?)<\/link>/)?.[1]?.trim() || '';
-            const pubDate = rawItem.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1]?.trim() || '';
-            const region =
-              rawItem.match(/<region>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/region>/)?.[1]?.trim() ||
-              'Anywhere (Remote)';
-            const descRaw =
-              rawItem.match(
-                /<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/
-              )?.[1] || '';
+  const results = await Promise.all(
+    feeds.map(async (feedUrl) => {
+      const res = await fetchWithTimeout(
+        feedUrl,
+        { headers: { 'User-Agent': 'Mozilla/5.0' } },
+        5000
+      );
+      if (!res || !res.ok) return [];
+      const xml = await res.text();
+      const items = xml.split('<item>').slice(1, 10);
+      const parsed: JobListing[] = [];
 
-            const plainDesc = descRaw
-              .replace(/<[^>]+>/g, ' ')
-              .replace(/&[a-z#0-9]+;/gi, ' ')
-              .replace(/\s+/g, ' ')
-              .trim();
+      for (const rawItem of items) {
+        const titleRaw = cleanMojibake(
+          rawItem.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || ''
+        );
+        const link = rawItem.match(/<link>([\s\S]*?)<\/link>/)?.[1]?.trim() || '';
+        const pubDate = rawItem.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1]?.trim() || '';
+        const region = cleanMojibake(
+          rawItem.match(/<region>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/region>/)?.[1] ||
+            'Anywhere (Remote)'
+        );
+        const descRaw = rawItem.match(
+          /<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/
+        )?.[1] || '';
 
-            if (!titleRaw || !link) continue;
-            const colonIdx = titleRaw.indexOf(':');
-            const company = colonIdx > 0 ? titleRaw.slice(0, colonIdx).trim() : 'WWR Partner';
-            const title = colonIdx > 0 ? titleRaw.slice(colonIdx + 1).trim() : titleRaw;
-            const sal = parseSalaryFromText(`${title} ${plainDesc}`);
-            const skills = extractSkillsFromText(`${title} ${plainDesc}`);
-            const slugId = link.split('/').filter(Boolean).pop() || `${Date.now()}_${parsed.length}`;
+        const plainDesc = cleanMojibake(descRaw.replace(/<[^>]+>/g, ' '));
+        if (!titleRaw || !link) continue;
 
-            parsed.push({
-              id: `wwr_${slugId.slice(0, 48)}`,
-              externalId: slugId,
-              title,
-              company,
-              location: region || 'Remote',
-              workMode: 'Remote',
-              salaryMin: sal.min,
-              salaryMax: sal.max,
-              salaryCurrency: sal.currency || 'USD',
-              requiredSkills:
-                skills.length > 0 ? skills.slice(0, 8) : ['TypeScript', 'Linux', 'CI/CD'],
-              description: plainDesc.slice(0, 400),
-              applyUrl: link,
-              source: 'WeWorkRemotely Live',
-              easyApply: false,
-              postedAt: pubDate ? new Date(pubDate).toISOString() : nowIso,
-              syncedAt: nowIso,
-            });
-          }
-          return parsed;
-        } catch {
-          return [];
-        }
-      })
-    );
-    return results.flat().slice(0, 12);
-  } catch {
-    return [];
+        const colonIdx = titleRaw.indexOf(':');
+        const company = colonIdx > 0 ? titleRaw.slice(0, colonIdx).trim() : 'WWR Partner';
+        const title = colonIdx > 0 ? titleRaw.slice(colonIdx + 1).trim() : titleRaw;
+
+        const roleCategory = classifyRole(title, '', includeSalesMarketing);
+        if (!roleCategory) continue;
+        if (!isLocationCompatible(region, targetLocation, 'Remote')) continue;
+
+        const sal = parseSalaryFromText(`${title} ${plainDesc}`);
+        const skills = extractSkillsFromText(`${title} ${plainDesc}`);
+        const contacts = extractContactDetails(plainDesc, company);
+        const slugId = link.split('/').filter(Boolean).pop() || `${Date.now()}_${parsed.length}`;
+
+        parsed.push({
+          id: `wwr_${slugId.slice(0, 48)}`,
+          externalId: slugId,
+          title,
+          company,
+          location: region || 'Anywhere (Remote)',
+          workMode: 'Remote',
+          roleCategory,
+          salaryMin: sal.min,
+          salaryMax: sal.max,
+          salaryCurrency: sal.currency || 'USD',
+          requiredSkills:
+            skills.length > 0
+              ? skills.slice(0, 8)
+              : roleCategory === 'Sales & Marketing'
+                ? ['B2B Sales', 'Digital Marketing']
+                : ['TypeScript', 'Linux', 'CI/CD'],
+          description: plainDesc.slice(0, 600),
+          applyUrl: link,
+          source: 'WeWorkRemotely Live',
+          easyApply: false,
+          postedAt: pubDate ? new Date(pubDate).toISOString() : nowIso,
+          syncedAt: nowIso,
+          recruiterEmail: contacts.recruiterEmail,
+          recruiterPhone: contacts.recruiterPhone,
+          companyLinkedinUrl: contacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+        });
+      }
+      return parsed;
+    })
+  );
+
+  return results.flat().slice(0, 12);
+}
+
+async function syncAllLiveJobs(
+  store: StoreData,
+  opts?: {
+    query?: string;
+    location?: string;
+    sources?: JobSource[];
+    includeSalesMarketing?: boolean;
   }
+): Promise<StoreData> {
+  const keywords = String(opts?.query ?? store.profile.targetQuery);
+  const location = String(opts?.location ?? store.profile.targetLocation ?? 'Dhaka, Bangladesh');
+  const includeSalesMarketing =
+    opts?.includeSalesMarketing ?? store.profile.includeSalesMarketing ?? true;
+
+  const requestedSources: JobSource[] =
+    Array.isArray(opts?.sources) && opts.sources.length > 0
+      ? opts.sources
+      : store.profile.enabledSources?.length
+        ? store.profile.enabledSources
+        : DEFAULT_ENABLED_SOURCES;
+
+  const enabledSet = new Set<JobSource>(requestedSources);
+  const nowIso = new Date().toISOString();
+
+  const [
+    linkedInLive,
+    bdjobsLive,
+    nextjobzLive,
+    remotiveLive,
+    remoteOkLive,
+    jobicyLive,
+    himalayasLive,
+    arbeitnowLive,
+    wwrLive,
+  ] = await Promise.all([
+    enabledSet.has('LinkedIn Feed')
+      ? fetchLinkedInGuestJobs(keywords, location, includeSalesMarketing, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('Bdjobs Live')
+      ? fetchBdjobsLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('Nextjobz BD')
+      ? fetchNextjobzLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('Remotive Live')
+      ? fetchRemotiveLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('RemoteOK Live')
+      ? fetchRemoteOkLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('Jobicy Live')
+      ? fetchJobicyLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('Himalayas Live')
+      ? fetchHimalayasLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('Arbeitnow Live')
+      ? fetchArbeitnowLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+    enabledSet.has('WeWorkRemotely Live')
+      ? fetchWeWorkRemotelyLiveJobs(includeSalesMarketing, location, nowIso)
+      : Promise.resolve([]),
+  ]);
+
+  const importedJobs = store.jobs.filter((j) => j.source === 'Imported URL');
+  const mergedMap = new Map<string, JobListing>();
+
+  for (const j of bdjobsLive) mergedMap.set(j.id, j);
+  for (const j of linkedInLive) mergedMap.set(j.id, j);
+  for (const j of nextjobzLive) mergedMap.set(j.id, j);
+  for (const j of remotiveLive) mergedMap.set(j.id, j);
+  for (const j of remoteOkLive) mergedMap.set(j.id, j);
+  for (const j of jobicyLive) mergedMap.set(j.id, j);
+  for (const j of himalayasLive) mergedMap.set(j.id, j);
+  for (const j of arbeitnowLive) mergedMap.set(j.id, j);
+  for (const j of wwrLive) mergedMap.set(j.id, j);
+  for (const j of importedJobs) mergedMap.set(j.id, j);
+
+  const mergedJobs = Array.from(mergedMap.values()).sort(
+    (a, b) => new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime()
+  );
+
+  const liveCounts: Record<string, number> = {};
+  for (const j of mergedJobs) {
+    liveCounts[j.source] = (liveCounts[j.source] || 0) + 1;
+  }
+
+  store.profile.enabledSources = requestedSources;
+  store.profile.includeSalesMarketing = includeSalesMarketing;
+  store.jobs = mergedJobs;
+  store.syncMeta = {
+    lastSyncedAt: nowIso,
+    liveSourcesQueried: requestedSources,
+    liveCounts,
+    totalJobs: mergedJobs.length,
+  };
+
+  saveStore(store);
+  return store;
 }
 
 export function createApiApp(): express.Express {
@@ -1703,8 +1952,11 @@ export function createApiApp(): express.Express {
 
   app.use(express.json({ limit: '4mb' }));
 
-  app.get('/api/bootstrap', (_req, res) => {
+  app.get('/api/bootstrap', async (_req, res) => {
     const store = loadStore();
+    if (store.jobs.length === 0 && !store.syncMeta.lastSyncedAt) {
+      await syncAllLiveJobs(store);
+    }
     res.json({
       profile: store.profile,
       jobs: buildEvaluatedJobs(store),
@@ -1745,6 +1997,17 @@ export function createApiApp(): express.Express {
         typeof patch.maxAutoApplyPerBatch === 'number'
           ? Math.min(25, Math.max(1, patch.maxAutoApplyPerBatch))
           : store.profile.maxAutoApplyPerBatch,
+      followUpCadenceDays:
+        typeof patch.followUpCadenceDays === 'number'
+          ? Math.min(14, Math.max(1, patch.followUpCadenceDays))
+          : store.profile.followUpCadenceDays || 2,
+      cvTemplate: patch.cvTemplate
+        ? {
+            ...(store.profile.cvTemplate || createInitialStore().profile.cvTemplate!),
+            ...patch.cvTemplate,
+            updatedAt: new Date().toISOString(),
+          }
+        : store.profile.cvTemplate,
     };
 
     saveStore(store);
@@ -1774,7 +2037,7 @@ export function createApiApp(): express.Express {
         fs.mkdirSync(RESUMES_DIR, { recursive: true });
         fs.writeFileSync(path.join(RESUMES_DIR, diskName), file.buffer);
       } catch (err) {
-        console.error('রিজিউমি ফাইল ডিস্কে লেখা যায়নি, মেমোরিতে সংরক্ষিত:', err);
+        console.error('Disk write skipped, stored in memory:', err);
       }
 
       const extractedText = extractResumeText(
@@ -1815,6 +2078,58 @@ export function createApiApp(): express.Express {
     }
   });
 
+  app.post('/api/template/upload', upload.single('template'), (req, res) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({ error: 'কোনো CV বা কভার লেটার টেমপ্লেট ফাইল পাওয়া যায়নি।' });
+        return;
+      }
+
+      const store = loadStore();
+      const extractedText = extractResumeText(
+        file.buffer,
+        file.originalname,
+        file.mimetype
+      );
+
+      if (!extractedText || extractedText.length < 20) {
+        res.status(400).json({
+          error:
+            'আপলোড করা ফাইল থেকে পড়ার মতো টেক্সট পাওয়া যায়নি। অনুগ্রহ করে PDF, DOCX, TXT বা MD টেমপ্লেট ব্যবহার করুন।',
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const existingCover =
+        store.profile.cvTemplate?.coverLetterTemplateText ||
+        DEFAULT_COVER_LETTER_TEMPLATE_TEXT;
+
+      const templateInfo: CvTemplateInfo = {
+        id: `tpl_${Date.now()}`,
+        filename: file.originalname,
+        mimeType: file.mimetype || 'text/plain',
+        uploadedAt: nowIso,
+        updatedAt: nowIso,
+        templateText: extractedText.slice(0, 12000),
+        coverLetterTemplateText: existingCover,
+      };
+
+      store.profile.cvTemplate = templateInfo;
+      saveStore(store);
+
+      res.json({
+        template: templateInfo,
+        profile: store.profile,
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        error: err?.message || 'CV টেমপ্লেট আপলোড করতে ব্যর্থ হয়েছে।',
+      });
+    }
+  });
+
   app.get('/api/resumes/:filename', (req, res) => {
     const safeFile = path.basename(req.params.filename);
     const fullPath = path.join(RESUMES_DIR, safeFile);
@@ -1832,94 +2147,13 @@ export function createApiApp(): express.Express {
 
   app.post('/api/jobs/sync', async (req, res) => {
     const store = loadStore();
-    const keywords = String(
-      req.body?.query ??
-        store.profile.targetQuery ??
-        'Frontend, Backend, Enterprise Application, System, DevOps, IT Operations, Application Support, SOC Analyst'
-    );
-    const location = String(
-      req.body?.location ?? store.profile.targetLocation ?? 'Dhaka, Bangladesh'
-    );
-    const requestedSources: JobSource[] =
-      Array.isArray(req.body?.sources) && req.body.sources.length > 0
-        ? req.body.sources
-        : store.profile.enabledSources?.length
-          ? store.profile.enabledSources
-          : DEFAULT_ENABLED_SOURCES;
-    const enabledSet = new Set<JobSource>(requestedSources);
-    const nowIso = new Date().toISOString();
+    await syncAllLiveJobs(store, {
+      query: req.body?.query,
+      location: req.body?.location,
+      sources: req.body?.sources,
+      includeSalesMarketing: req.body?.includeSalesMarketing,
+    });
 
-    const roleTerms = keywords
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 8);
-
-    const [
-      linkedInBatches,
-      bdjobsLive,
-      remotiveLive,
-      remoteOkLive,
-      jobicyLive,
-      himalayasLive,
-      arbeitnowLive,
-      wwrLive,
-    ] = await Promise.all([
-      enabledSet.has('LinkedIn Feed')
-        ? Promise.all(
-            (roleTerms.length > 0 ? roleTerms : ['Software Engineer']).map((term) =>
-              fetchLinkedInGuestJobs(term, location, nowIso)
-            )
-          )
-        : Promise.resolve([]),
-      enabledSet.has('Bdjobs Live') ? fetchBdjobsLiveJobs(nowIso) : Promise.resolve([]),
-      enabledSet.has('Remotive Live')
-        ? fetchRemotiveLiveJobs(roleTerms[0] || keywords, nowIso)
-        : Promise.resolve([]),
-      enabledSet.has('RemoteOK Live') ? fetchRemoteOkLiveJobs(nowIso) : Promise.resolve([]),
-      enabledSet.has('Jobicy Live') ? fetchJobicyLiveJobs(nowIso) : Promise.resolve([]),
-      enabledSet.has('Himalayas Live') ? fetchHimalayasLiveJobs(nowIso) : Promise.resolve([]),
-      enabledSet.has('Arbeitnow Live') ? fetchArbeitnowLiveJobs(nowIso) : Promise.resolve([]),
-      enabledSet.has('WeWorkRemotely Live')
-        ? fetchWeWorkRemotelyLiveJobs(nowIso)
-        : Promise.resolve([]),
-    ]);
-
-    const linkedInLive = linkedInBatches.flat();
-    const seedJobs = buildLinkedInSeedJobs(nowIso).filter((j) => enabledSet.has(j.source));
-    const importedJobs = store.jobs.filter((j) => j.source === 'Imported URL');
-
-    const mergedMap = new Map<string, JobListing>();
-    for (const j of seedJobs) mergedMap.set(j.id, j);
-    for (const j of bdjobsLive) mergedMap.set(j.id, j);
-    for (const j of remotiveLive) mergedMap.set(j.id, j);
-    for (const j of remoteOkLive) mergedMap.set(j.id, j);
-    for (const j of jobicyLive) mergedMap.set(j.id, j);
-    for (const j of himalayasLive) mergedMap.set(j.id, j);
-    for (const j of arbeitnowLive) mergedMap.set(j.id, j);
-    for (const j of wwrLive) mergedMap.set(j.id, j);
-    for (const j of linkedInLive) mergedMap.set(j.id, j);
-    for (const j of importedJobs) mergedMap.set(j.id, j);
-
-    const mergedJobs = Array.from(mergedMap.values()).sort(
-      (a, b) => new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime()
-    );
-
-    const liveCounts: Record<string, number> = {};
-    for (const j of mergedJobs) {
-      liveCounts[j.source] = (liveCounts[j.source] || 0) + 1;
-    }
-
-    store.profile.enabledSources = requestedSources;
-    store.jobs = mergedJobs;
-    store.syncMeta = {
-      lastSyncedAt: nowIso,
-      liveSourcesQueried: requestedSources,
-      liveCounts,
-      totalJobs: mergedJobs.length,
-    };
-
-    saveStore(store);
     res.json({
       jobs: buildEvaluatedJobs(store),
       syncMeta: store.syncMeta,
@@ -1939,6 +2173,9 @@ export function createApiApp(): express.Express {
       salaryMax,
       skillsText,
       description,
+      recruiterEmail,
+      recruiterPhone,
+      companyLinkedinUrl,
     } = req.body as Record<string, any>;
 
     if (!applyUrl || !title || !company) {
@@ -1955,6 +2192,14 @@ export function createApiApp(): express.Express {
       .map((s) => s.trim())
       .filter(Boolean);
     const requiredSkills = Array.from(new Set([...manualSkills, ...parsedFromDesc]));
+    const contacts = extractContactDetails(
+      `${description || ''} ${recruiterEmail || ''} ${recruiterPhone || ''}`,
+      String(company),
+      companyLinkedinUrl ? String(companyLinkedinUrl).trim() : undefined
+    );
+
+    const roleCategory =
+      classifyRole(String(title), String(description || ''), true) || 'Tech';
 
     const newJob: JobListing = {
       id: `imported_${Date.now()}`,
@@ -1966,18 +2211,23 @@ export function createApiApp(): express.Express {
         workMode === 'Remote' || workMode === 'Hybrid' || workMode === 'On-site'
           ? workMode
           : 'Hybrid',
+      roleCategory,
       salaryMin: salaryMin ? Number(salaryMin) : null,
       salaryMax: salaryMax ? Number(salaryMax) : null,
       salaryCurrency: store.profile.salaryCurrency || 'BDT',
-      requiredSkills: requiredSkills.length > 0 ? requiredSkills : ['TypeScript'],
+      requiredSkills: requiredSkills.length > 0 ? requiredSkills : ['JavaScript', 'SQL'],
       description: String(
-        description || `আমদানিকৃত চাকরির পদ: ${company}-এ ${title}`
+        description || `Imported role: ${title} at ${company}`
       ).trim(),
       applyUrl: String(applyUrl).trim(),
       source: 'Imported URL',
       easyApply: true,
       postedAt: nowIso,
       syncedAt: nowIso,
+      recruiterEmail: recruiterEmail ? String(recruiterEmail).trim() : contacts.recruiterEmail,
+      recruiterPhone: recruiterPhone ? String(recruiterPhone).trim() : contacts.recruiterPhone,
+      companyLinkedinUrl: contacts.companyLinkedinUrl,
+      recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
     };
 
     store.jobs = [newJob, ...store.jobs];
@@ -1990,7 +2240,264 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/applications/apply', (req, res) => {
+  app.post('/api/applications/enrich', async (req, res) => {
+    try {
+      const store = loadStore();
+      const { applicationId, jobId } = req.body as {
+        applicationId?: string;
+        jobId?: string;
+      };
+
+      const targetApp = applicationId
+        ? store.applications.find((a) => a.id === applicationId)
+        : undefined;
+      const resolvedJobId = jobId || targetApp?.jobId;
+      const targetJob = store.jobs.find((j) => j.id === resolvedJobId);
+
+      if (!targetJob && !targetApp) {
+        res.status(404).json({ error: 'চাকরি বা আবেদনটি খুঁজে পাওয়া যায়নি।' });
+        return;
+      }
+
+      const syntheticJob: JobListing = targetJob || {
+        id: targetApp!.jobId,
+        externalId: targetApp!.jobId,
+        title: targetApp!.jobTitle,
+        company: targetApp!.company,
+        location: targetApp!.location,
+        workMode: targetApp!.workMode,
+        salaryMin: targetApp!.salaryMin,
+        salaryMax: targetApp!.salaryMax,
+        salaryCurrency: targetApp!.salaryCurrency || 'BDT',
+        requiredSkills: targetApp!.matchedSkills,
+        description: '',
+        applyUrl: targetApp!.applyUrl,
+        source: (targetApp!.source as JobSource) || 'Imported URL',
+        easyApply: false,
+        postedAt: targetApp!.appliedAt,
+        syncedAt: new Date().toISOString(),
+        recruiterName: targetApp!.recruiterName,
+        recruiterEmail: targetApp!.recruiterEmail,
+        recruiterPhone: targetApp!.recruiterPhone,
+        companyLinkedinUrl: targetApp!.companyLinkedinUrl,
+        recruiterLinkedinUrl: targetApp!.recruiterLinkedinUrl,
+      };
+
+      const enriched = await enrichJobFromUrl(syntheticJob);
+
+      if (targetJob) {
+        Object.assign(targetJob, enriched);
+      }
+      if (targetApp) {
+        if (enriched.recruiterName && !targetApp.recruiterName) {
+          targetApp.recruiterName = enriched.recruiterName;
+        }
+        if (enriched.recruiterEmail && !targetApp.recruiterEmail) {
+          targetApp.recruiterEmail = enriched.recruiterEmail;
+        }
+        if (enriched.recruiterPhone && !targetApp.recruiterPhone) {
+          targetApp.recruiterPhone = enriched.recruiterPhone;
+        }
+        if (enriched.companyLinkedinUrl) {
+          targetApp.companyLinkedinUrl = enriched.companyLinkedinUrl;
+        }
+        if (enriched.recruiterLinkedinUrl) {
+          targetApp.recruiterLinkedinUrl = enriched.recruiterLinkedinUrl;
+        }
+        targetApp.updatedAt = new Date().toISOString();
+      }
+
+      saveStore(store);
+      res.json({
+        enriched,
+        application: targetApp || null,
+        applications: store.applications,
+        jobs: buildEvaluatedJobs(store),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'যোগাযোগ তথ্য সংগ্রহ করা যায়নি।' });
+    }
+  });
+
+  app.post('/api/applications/personalize', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        res.status(503).json({
+          error:
+            'GEMINI_API_KEY পাওয়া যায়নি। AI দিয়ে ব্যক্তিগতকৃত CV ও কভার লেটার তৈরি করতে সার্ভার এনভায়রনমেন্টে GEMINI_API_KEY সেট করুন।',
+        });
+        return;
+      }
+
+      const store = loadStore();
+      const { applicationId, jobId } = req.body as {
+        applicationId?: string;
+        jobId?: string;
+      };
+
+      const appRecord = applicationId
+        ? store.applications.find((a) => a.id === applicationId)
+        : store.applications.find((a) => a.jobId === jobId);
+
+      const job = store.jobs.find((j) => j.id === (jobId || appRecord?.jobId));
+
+      if (!appRecord && !job) {
+        res.status(404).json({ error: 'পার্সোনালাইজেশনের জন্য চাকরি বা আবেদনটি পাওয়া যায়নি।' });
+        return;
+      }
+
+      // Enrich job details first if description is short or missing contacts
+      let liveDetails: Partial<JobListing> = {};
+      if (job && (!job.description || job.description.length < 180)) {
+        liveDetails = await enrichJobFromUrl(job);
+        Object.assign(job, liveDetails);
+      }
+
+      const jobTitle = job?.title || appRecord!.jobTitle;
+      const company = job?.company || appRecord!.company;
+      const location = job?.location || appRecord!.location;
+      const jobDesc = job?.description || `${jobTitle} at ${company} (${location})`;
+      const requiredSkills = job?.requiredSkills || appRecord?.matchedSkills || [];
+      const recruiterName =
+        appRecord?.recruiterName || job?.recruiterName || 'Hiring Manager';
+
+      const cvTemplate =
+        store.profile.cvTemplate?.templateText || DEFAULT_CV_TEMPLATE_TEXT;
+      const coverTemplate =
+        store.profile.cvTemplate?.coverLetterTemplateText ||
+        DEFAULT_COVER_LETTER_TEMPLATE_TEXT;
+      const resumeTruth =
+        store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT;
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const prompt = `You are a precision executive career writer tailoring an authentic CV, Cover Letter, and Outreach Follow-Up Email for candidate ${store.profile.fullName}.
+
+STRICT GROUNDING RULES:
+1. NEVER fabricate employers, job titles, degrees, dates, or certifications that do not exist in the Candidate Source Truth or Uploaded CV Template.
+2. Follow the exact section headings, structure, and formatting style of the Uploaded CV Template and Cover Letter Template below.
+3. Highlight the exact transferable skills and achievements (Prothom Alo, bdnews24.com, Walton Digi-Tech, BUBT CSE) that match this specific job (whether IT Operations, Software Engineering, SOC Analyst, or Technical Sales / Business Development / Marketing Analytics).
+4. Write all outputs in crisp, natural, ATS-friendly professional English.
+5. Keep candidate contact info accurate:
+   - Name: ${store.profile.fullName}
+   - Phone: ${store.profile.phone || '+8801748008483'}
+   - Email: ${store.profile.notificationEmail}
+   - Portfolio: ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'}
+   - LinkedIn: ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}
+   - GitHub: ${store.profile.githubUrl || 'https://github.com/istiak2426'}
+
+TARGET JOB:
+- Role: ${jobTitle}
+- Company: ${company}
+- Location: ${location}
+- Required / Detected Skills: ${requiredSkills.join(', ')}
+- Job Description: ${jobDesc.slice(0, 2500)}
+- Recruiter / Contact: ${recruiterName}
+
+CANDIDATE SOURCE TRUTH (RESUME):
+${resumeTruth.slice(0, 3500)}
+
+UPLOADED CV TEMPLATE (FOLLOW THIS STRUCTURE):
+${cvTemplate.slice(0, 3500)}
+
+UPLOADED COVER LETTER TEMPLATE (FOLLOW THIS STYLE):
+${coverTemplate.slice(0, 2000)}`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              personalizedCvText: {
+                type: Type.STRING,
+                description:
+                  'Complete tailored plain-text CV following the uploaded template structure and grounded only in verified facts.',
+              },
+              personalizedCoverLetter: {
+                type: Type.STRING,
+                description:
+                  'Complete tailored English cover letter addressed to the company and aligned to this exact job description.',
+              },
+              personalizedColdEmail: {
+                type: Type.STRING,
+                description:
+                  'Concise 120-word direct recruiter outreach / follow-up email + LinkedIn DM pitch referencing role, matched experience, phone, and portfolio.',
+              },
+            },
+            required: [
+              'personalizedCvText',
+              'personalizedCoverLetter',
+              'personalizedColdEmail',
+            ],
+          },
+        },
+      });
+
+      const rawJson = response.text;
+      if (!rawJson) {
+        throw new Error('Gemini মডেল থেকে খালি উত্তর পাওয়া গেছে।');
+      }
+
+      const parsed = JSON.parse(rawJson) as {
+        personalizedCvText: string;
+        personalizedCoverLetter: string;
+        personalizedColdEmail: string;
+      };
+
+      const nowIso = new Date().toISOString();
+
+      if (appRecord) {
+        appRecord.personalizedCvText = parsed.personalizedCvText;
+        appRecord.personalizedCoverLetter = parsed.personalizedCoverLetter;
+        appRecord.personalizedColdEmail = parsed.personalizedColdEmail;
+        appRecord.tailoredCoverNote = parsed.personalizedCoverLetter;
+        appRecord.personalizedAt = nowIso;
+        appRecord.updatedAt = nowIso;
+        if (liveDetails.recruiterEmail && !appRecord.recruiterEmail) {
+          appRecord.recruiterEmail = liveDetails.recruiterEmail;
+        }
+        if (liveDetails.recruiterPhone && !appRecord.recruiterPhone) {
+          appRecord.recruiterPhone = liveDetails.recruiterPhone;
+        }
+        if (liveDetails.companyLinkedinUrl && !appRecord.companyLinkedinUrl) {
+          appRecord.companyLinkedinUrl = liveDetails.companyLinkedinUrl;
+        }
+        appRecord.timeline.unshift({
+          id: `evt_${Date.now()}`,
+          timestamp: nowIso,
+          type: 'NOTE',
+          title: 'AI ব্যক্তিগতকৃত CV ও Cover Letter তৈরি হয়েছে',
+          detail: `${store.profile.cvTemplate?.filename || 'Template'} অনুসরণ করে ${jobTitle} পদের জন্য কাস্টমাইজ করা হয়েছে।`,
+        });
+        saveStore(store);
+      }
+
+      res.json({
+        ...parsed,
+        application: appRecord || null,
+        applications: store.applications,
+        jobs: buildEvaluatedJobs(store),
+      });
+    } catch (err: any) {
+      console.error('Gemini personalize error:', err);
+      res.status(500).json({
+        error: err?.message || 'AI দিয়ে CV ও কভার লেটার তৈরি করতে সমস্যা হয়েছে।',
+      });
+    }
+  });
+
+  app.post('/api/applications/apply', async (req, res) => {
     const store = loadStore();
     const { jobId, method } = req.body as {
       jobId: string;
@@ -2014,12 +2521,19 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    // Attempt lightweight contact/description enrichment if missing
+    if (!job.recruiterEmail && !job.recruiterPhone) {
+      const extra = await enrichJobFromUrl(job);
+      Object.assign(job, extra);
+    }
+
     const evalResult = evaluateJob(job, store.profile);
     const now = new Date();
     const nowIso = now.toISOString();
+    const cadenceDays = store.profile.followUpCadenceDays || 2;
     const submissionMethod = method || 'Manual';
     const methodLabel =
-      submissionMethod === 'Auto-Applied' ? 'স্বয়ংক্রিয় আবেদন' : 'ম্যানুয়াল আবেদন';
+      submissionMethod === 'Auto-Applied' ? 'স্বয়ংক্রিয়ভাবে প্রস্তুত' : 'ট্র্যাকারে যোগকৃত';
 
     const newApp: ApplicationRecord = {
       id: `app_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -2028,6 +2542,7 @@ export function createApiApp(): express.Express {
       company: job.company,
       location: job.location,
       workMode: job.workMode,
+      roleCategory: job.roleCategory,
       salaryMin: job.salaryMin,
       salaryMax: job.salaryMax,
       salaryCurrency: job.salaryCurrency,
@@ -2046,18 +2561,23 @@ export function createApiApp(): express.Express {
         evalResult.matchedSkills,
         store.profile
       ),
-      nextFollowUpAt: addBusinessDaysIso(now, 5),
+      nextFollowUpAt: addBusinessDaysIso(now, cadenceDays),
       followUpCompleted: false,
-      recruiterName: '',
-      recruiterEmail: '',
-      notes: `${store.profile.activeResume.filename} সংযুক্ত করে ${methodLabel} সম্পন্ন। ৫ কর্মদিবস পর ফলো-আপ নির্ধারিত।`,
+      followUpCadenceDays: cadenceDays,
+      followUpCount: 0,
+      recruiterName: job.recruiterName || '',
+      recruiterEmail: job.recruiterEmail || '',
+      recruiterPhone: job.recruiterPhone || '',
+      companyLinkedinUrl: job.companyLinkedinUrl,
+      recruiterLinkedinUrl: job.recruiterLinkedinUrl,
+      notes: `${store.profile.activeResume.filename} সংযুক্ত করে ${methodLabel}। ${cadenceDays} কর্মদিবস পর ফলো-আপ নির্ধারিত। পোর্টাল লিংকে চূড়ান্ত সাবমিশন নিশ্চিত করুন।`,
       timeline: [
         {
           id: `evt_${Date.now()}`,
           timestamp: nowIso,
           type: 'APPLIED',
           title: `রিজিউমিসহ ${methodLabel}`,
-          detail: `${store.profile.activeResume.filename} সংযুক্ত করা হয়েছে (${evalResult.skillMatchPct}% দক্ষতা মিল)।`,
+          detail: `${store.profile.activeResume.filename} (${evalResult.skillMatchPct}% মিল) · ${cadenceDays} দিন পর ফলো-আপ।`,
         },
       ],
     };
@@ -2094,6 +2614,7 @@ export function createApiApp(): express.Express {
     });
 
     const batchLimit = store.profile.maxAutoApplyPerBatch || 5;
+    const cadenceDays = store.profile.followUpCadenceDays || 2;
     const toSubmit = candidates.slice(0, batchLimit);
     const now = new Date();
     const created: ApplicationRecord[] = [];
@@ -2110,6 +2631,7 @@ export function createApiApp(): express.Express {
         company: job.company,
         location: job.location,
         workMode: job.workMode,
+        roleCategory: job.roleCategory,
         salaryMin: job.salaryMin,
         salaryMax: job.salaryMax,
         salaryCurrency: job.salaryCurrency,
@@ -2128,18 +2650,23 @@ export function createApiApp(): express.Express {
           evalRes.matchedSkills,
           store.profile
         ),
-        nextFollowUpAt: addBusinessDaysIso(now, 5),
+        nextFollowUpAt: addBusinessDaysIso(now, cadenceDays),
         followUpCompleted: false,
-        recruiterName: '',
-        recruiterEmail: '',
-        notes: `${evalRes.skillMatchPct}% দক্ষতা মিল থাকায় ${store.profile.activeResume.filename} দিয়ে স্বয়ংক্রিয় আবেদন জমা হয়েছে।`,
+        followUpCadenceDays: cadenceDays,
+        followUpCount: 0,
+        recruiterName: job.recruiterName || '',
+        recruiterEmail: job.recruiterEmail || '',
+        recruiterPhone: job.recruiterPhone || '',
+        companyLinkedinUrl: job.companyLinkedinUrl,
+        recruiterLinkedinUrl: job.recruiterLinkedinUrl,
+        notes: `${evalRes.skillMatchPct}% দক্ষতা মিল থাকায় ${store.profile.activeResume.filename} সহ আবেদন কিউ হয়েছে। ${cadenceDays} কর্মদিবস পর ফলো-আপ।`,
         timeline: [
           {
             id: `evt_${Date.now()}_${i}`,
             timestamp: stamp,
             type: 'APPLIED',
-            title: 'আপলোডকৃত রিজিউমিসহ স্বয়ংক্রিয় আবেদন',
-            detail: `দক্ষতা (${evalRes.skillMatchPct}%) ও বেতনের শর্ত উত্তীর্ণ। ${store.profile.activeResume.filename} সংযুক্ত।`,
+            title: 'যোগ্য পদ ট্র্যাকারে যুক্ত হয়েছে',
+            detail: `দক্ষতা (${evalRes.skillMatchPct}%) ও বেতনের শর্ত উত্তীর্ণ। পোর্টাল লিংকে চূড়ান্ত সাবমিশন ও রিক্রুটার ফলো-আপ করুন।`,
           },
         ],
       };
@@ -2239,6 +2766,12 @@ export function createApiApp(): express.Express {
     const updated: ApplicationRecord = {
       ...current,
       updatedAt: nowIso,
+      lastContactedAt: nowIso,
+      followUpCount: (current.followUpCount || 0) + 1,
+      followUpCadenceDays:
+        typeof nextFollowUpDays === 'number' && nextFollowUpDays > 0
+          ? nextFollowUpDays
+          : current.followUpCadenceDays || 2,
       followUpCompleted: nextDate === null,
       nextFollowUpAt: nextDate,
       notes: note ? note : current.notes,
@@ -2247,8 +2780,8 @@ export function createApiApp(): express.Express {
           id: `evt_${Date.now()}`,
           timestamp: nowIso,
           type: 'FOLLOW_UP',
-          title: 'ফলো-আপ সংরক্ষিত হয়েছে',
-          detail: note || 'ফলো-আপ যোগাযোগ সম্পন্ন করে ট্র্যাকার হালনাগাদ করা হয়েছে।',
+          title: `ফলো-আপ #${(current.followUpCount || 0) + 1} সংরক্ষিত`,
+          detail: note || 'ফলো-আপ যোগাযোগ সম্পন্ন করে পরবর্তী রিমাইন্ডার নির্ধারণ করা হয়েছে।',
         },
         ...current.timeline,
       ],
@@ -2287,12 +2820,22 @@ export function createApiApp(): express.Express {
     if (entry.applicationId && entry.deliveryStatus === 'Sent via Gmail') {
       const appIdx = store.applications.findIndex((a) => a.id === entry.applicationId);
       if (appIdx !== -1) {
-        store.applications[appIdx].timeline.unshift({
+        const current = store.applications[appIdx];
+        if (entry.trigger === 'Follow-Up Sent') {
+          current.followUpCount = (current.followUpCount || 0) + 1;
+          current.lastContactedAt = entry.createdAt;
+          const cadence = current.followUpCadenceDays || store.profile.followUpCadenceDays || 2;
+          current.nextFollowUpAt = addBusinessDaysIso(new Date(), cadence);
+        }
+        current.timeline.unshift({
           id: `evt_${Date.now()}`,
           timestamp: entry.createdAt,
           type: 'EMAIL_SENT',
-          title: 'ইমেইল বিজ্ঞপ্তি পাঠানো হয়েছে',
-          detail: `${entry.recipient} ঠিকানায় পাঠানো হয়েছে`,
+          title:
+            entry.trigger === 'Follow-Up Sent'
+              ? 'রিক্রুটারকে Gmail ফলো-আপ পাঠানো হয়েছে'
+              : 'ইমেইল বিজ্ঞপ্তি পাঠানো হয়েছে',
+          detail: `${entry.recipient} ঠিকানায় পাঠানো হয়েছে (${entry.subject})`,
         });
       }
     }
