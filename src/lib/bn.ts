@@ -1,10 +1,13 @@
 import type {
   ApplicationStatus,
+  DealPriority,
+  FollowUpChannel,
   NotificationRecord,
   WorkMode,
 } from '../types';
 
 export const STATUS_LABELS_BN: Record<ApplicationStatus, string> = {
+  Saved: 'লিড সংরক্ষিত',
   Applied: 'আবেদন করা হয়েছে',
   Screening: 'স্ক্রিনিং',
   Interview: 'ইন্টারভিউ',
@@ -12,6 +15,29 @@ export const STATUS_LABELS_BN: Record<ApplicationStatus, string> = {
   Rejected: 'প্রত্যাখ্যাত',
   Withdrawn: 'প্রত্যাহারকৃত',
 };
+
+export const CHANNEL_LABELS_BN: Record<FollowUpChannel, string> = {
+  Email: 'Email',
+  Phone: 'ফোন কল',
+  WhatsApp: 'WhatsApp',
+  LinkedIn: 'LinkedIn',
+  Portal: 'জব পোর্টাল',
+};
+
+export const PRIORITY_LABELS_BN: Record<DealPriority, string> = {
+  High: 'উচ্চ অগ্রাধিকার',
+  Medium: 'মাঝারি',
+  Low: 'সাধারণ',
+};
+
+export function formatCleanDomain(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.hostname.replace(/^www\./i, '');
+  } catch {
+    return url;
+  }
+}
 
 export const WORK_MODE_LABELS_BN: Record<WorkMode, string> = {
   Any: 'যেকোনো ধরন (রিমোট, হাইব্রিড, অফিস)',
@@ -39,10 +65,25 @@ export const METHOD_LABELS_BN: Record<'Auto-Applied' | 'Manual', string> = {
   Manual: 'ম্যানুয়াল আবেদন',
 };
 
+export const REGION_LABELS_BN: Record<string, string> = {
+  Bangladesh: 'বাংলাদেশ',
+  Germany: 'Germany',
+  Japan: 'Japan',
+  'South Korea': 'South Korea',
+  China: 'China',
+  Remote: 'Global Remote',
+};
+
 export const SOURCE_LABELS_BN: Record<string, string> = {
-  'LinkedIn Feed': 'LinkedIn',
   'Bdjobs Live': 'Bdjobs',
+  'SkillJobs BD': 'SkillJobs BD',
   'Nextjobz BD': 'Nextjobz BD',
+  'LinkedIn Feed': 'LinkedIn BD',
+  'LinkedIn Global': 'LinkedIn Global',
+  'Relocate.me': 'Relocate.me',
+  BerlinStartupJobs: 'BerlinStartupJobs',
+  JapanDev: 'JapanDev',
+  DevKorea: 'DevKorea',
   'Remotive Live': 'Remotive',
   'RemoteOK Live': 'RemoteOK',
   'Jobicy Live': 'Jobicy',
@@ -64,7 +105,33 @@ export function formatSalaryBn(
     if (min) return `${fmtBdt(min)}+/মাস`;
     return `সর্বোচ্চ ${fmtBdt(max!)}/মাস`;
   }
-  const fmtUsd = (n: number) => `$${Math.round(n / 1000)}k`;
+  if (currency === 'EUR') {
+    const fmt = (n: number) => (n >= 1000 ? `€${Math.round(n / 1000)}k` : `€${n}`);
+    if (min && max) return `${fmt(min)}–${fmt(max)}`;
+    if (min) return `${fmt(min)}+`;
+    return `সর্বোচ্চ ${fmt(max!)}`;
+  }
+  if (currency === 'JPY') {
+    const fmt = (n: number) =>
+      n >= 1_000_000 ? `¥${(n / 1_000_000).toFixed(1)}M` : `¥${n.toLocaleString('en-US')}`;
+    if (min && max) return `${fmt(min)}–${fmt(max)}`;
+    if (min) return `${fmt(min)}+`;
+    return `সর্বোচ্চ ${fmt(max!)}`;
+  }
+  if (currency === 'KRW') {
+    const fmt = (n: number) =>
+      n >= 1_000_000 ? `₩${(n / 1_000_000).toFixed(0)}M` : `₩${n.toLocaleString('en-US')}`;
+    if (min && max) return `${fmt(min)}–${fmt(max)}`;
+    if (min) return `${fmt(min)}+`;
+    return `সর্বোচ্চ ${fmt(max!)}`;
+  }
+  if (currency === 'CNY') {
+    const fmt = (n: number) => (n >= 1000 ? `CN¥${Math.round(n / 1000)}k` : `CN¥${n}`);
+    if (min && max) return `${fmt(min)}–${fmt(max)}`;
+    if (min) return `${fmt(min)}+`;
+    return `সর্বোচ্চ ${fmt(max!)}`;
+  }
+  const fmtUsd = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${n}`);
   if (min && max) return `${fmtUsd(min)}–${fmtUsd(max)}`;
   if (min) return `${fmtUsd(min)}+`;
   return `সর্বোচ্চ ${fmtUsd(max!)}`;

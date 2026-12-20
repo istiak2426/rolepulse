@@ -197,3 +197,62 @@ export function buildStatusUpdateEmailDraft(
     ],
   };
 }
+
+export function buildRecruiterFollowUpDraft(
+  application: ApplicationRecord,
+  candidate: {
+    fullName: string;
+    phone?: string;
+    portfolioUrl?: string;
+    linkedinUrl?: string;
+  }
+): { subject: string; body: string } {
+  const touchCount = application.followUpCount || 0;
+  const recruiterGreeting = application.recruiterName
+    ? `Dear ${application.recruiterName},`
+    : `Dear ${application.company} Hiring Team,`;
+
+  const skillsStr =
+    application.matchedSkills.slice(0, 5).join(', ') ||
+    'SQL Server, Python automation, JavaScript/TypeScript, and enterprise application operations';
+
+  const signature =
+    `\nPortfolio: ${candidate.portfolioUrl || 'https://shahistiakshanto.netlify.app/'}\n` +
+    `LinkedIn: ${candidate.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}\n` +
+    `Direct Phone: ${candidate.phone || '+8801748008483'}\n\n` +
+    `Best regards,\n${candidate.fullName}`;
+
+  if (touchCount === 0) {
+    const customCold = application.personalizedColdEmail || application.personalizedCoverLetter;
+    return {
+      subject: `Application for ${application.jobTitle} — ${candidate.fullName}`,
+      body:
+        customCold ||
+        `${recruiterGreeting}\n\n` +
+          `I hope you are doing well. I recently submitted my application for the "${application.jobTitle}" position at ${application.company} and wanted to introduce myself directly.\n\n` +
+          `With 5+ years of experience at Prothom Alo and bdnews24.com in enterprise application operations, SQL/Python workflow automation, software development, and cross-functional stakeholder collaboration (${skillsStr}), I am confident I can contribute immediately to your team.\n` +
+          signature,
+    };
+  }
+
+  if (touchCount === 1) {
+    return {
+      subject: `Follow-Up #2: ${application.jobTitle} at ${application.company} — ${candidate.fullName}`,
+      body:
+        `${recruiterGreeting}\n\n` +
+        `I wanted to kindly follow up on my application for the "${application.jobTitle}" role at ${application.company}. I remain very enthusiastic about joining your team and bringing my hands-on background in ${skillsStr} to help solve operational and technical bottlenecks.\n\n` +
+        `Please let me know if I can share any additional details or connect for a brief 10-minute introductory call.\n` +
+        signature,
+    };
+  }
+
+  return {
+    subject: `Checking in (#${touchCount + 1}): ${application.jobTitle} — ${candidate.fullName}`,
+    body:
+      `${recruiterGreeting}\n\n` +
+      `Thank you for your time and consideration. I am checking in once more regarding the "${application.jobTitle}" opening at ${application.company} to see if there are any updates on your hiring timeline.\n\n` +
+      `Happy to provide references or discuss how my experience with ${skillsStr} aligns with your current priorities.\n` +
+      signature,
+  };
+}
+

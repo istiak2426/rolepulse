@@ -14,13 +14,22 @@ import {
   Linkedin,
   RefreshCw,
 } from 'lucide-react';
-import type { ApplicationRecord, ApplicationStatus } from '../types';
+import type {
+  ApplicationRecord,
+  ApplicationStatus,
+  DealPriority,
+  FollowUpChannel,
+} from '../types';
 import {
+  CHANNEL_LABELS_BN,
   METHOD_LABELS_BN,
+  PRIORITY_LABELS_BN,
   STATUS_LABELS_BN,
+  formatCleanDomain,
   formatDateBn,
   formatSalaryBn,
 } from '../lib/bn';
+import { buildRecruiterFollowUpDraft } from '../lib/gmail';
 
 interface ApplicationDrawerProps {
   application: ApplicationRecord | null;
@@ -34,7 +43,12 @@ interface ApplicationDrawerProps {
     patch: Partial<ApplicationRecord>,
     triggerEmailOnStatusChange?: boolean
   ) => Promise<void>;
-  onLogFollowUp: (id: string, note: string, nextFollowUpDays: number) => Promise<void>;
+  onLogFollowUp: (
+    id: string,
+    channel: FollowUpChannel,
+    note: string,
+    nextFollowUpDays: number
+  ) => Promise<void>;
   onSendFollowUpEmail: (
     app: ApplicationRecord,
     subject: string,
@@ -47,12 +61,21 @@ interface ApplicationDrawerProps {
 }
 
 const ALL_STATUSES: ApplicationStatus[] = [
+  'Saved',
   'Applied',
   'Screening',
   'Interview',
   'Offer',
   'Rejected',
   'Withdrawn',
+];
+
+const FOLLOWUP_CHANNELS: FollowUpChannel[] = [
+  'Email',
+  'Phone',
+  'WhatsApp',
+  'LinkedIn',
+  'Portal',
 ];
 
 type DocTab = 'cv' | 'cover' | 'outreach';
@@ -72,6 +95,8 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
   onDelete,
 }) => {
   const [status, setStatus] = useState<ApplicationStatus>('Applied');
+  const [priority, setPriority] = useState<DealPriority>('Medium');
+  const [nextAction, setNextAction] = useState('');
   const [recruiterName, setRecruiterName] = useState('');
   const [recruiterEmail, setRecruiterEmail] = useState('');
   const [recruiterPhone, setRecruiterPhone] = useState('');
@@ -79,6 +104,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
   const [recruiterLinkedinUrl, setRecruiterLinkedinUrl] = useState('');
   const [notes, setNotes] = useState('');
   const [nextFollowUpDate, setNextFollowUpDate] = useState('');
+  const [followUpChannel, setFollowUpChannel] = useState<FollowUpChannel>('Email');
   const [followUpNote, setFollowUpNote] = useState('');
   const [nextDays, setNextDays] = useState(2);
   const [docTab, setDocTab] = useState<DocTab>('cv');
@@ -90,6 +116,8 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
   useEffect(() => {
     if (application) {
       setStatus(application.status);
+      setPriority(application.priority || 'Medium');
+      setNextAction(application.nextAction || '');
       setRecruiterName(application.recruiterName || '');
       setRecruiterEmail(application.recruiterEmail || '');
       setRecruiterPhone(application.recruiterPhone || '');
@@ -100,6 +128,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
         application.nextFollowUpAt ? application.nextFollowUpAt.slice(0, 10) : ''
       );
       setNextDays(application.followUpCadenceDays || 2);
+      setFollowUpChannel(application.lastFollowUpChannel || 'Email');
       setFollowUpNote('');
     }
   }, [application]);
@@ -117,6 +146,8 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
         application.id,
         {
           status,
+          priority,
+          nextAction: nextAction.trim(),
           recruiterName: recruiterName.trim(),
           recruiterEmail: recruiterEmail.trim(),
           recruiterPhone: recruiterPhone.trim(),
@@ -138,7 +169,9 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
     try {
       await onLogFollowUp(
         application.id,
-        followUpNote.trim() || `${application.jobTitle} পদের জন্য ফলো-আপ যোগাযোগ সম্পন্ন হয়েছে।`,
+        followUpChannel,
+        followUpNote.trim() ||
+          `${application.jobTitle} (${application.company}) — ${followUpChannel} ফলো-আপ সম্পন্ন হয়েছে।`,
         nextDays
       );
       setFollowUpNote('');
@@ -166,23 +199,13 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
   };
 
   const handleComposeRecruiterFollowUp = () => {
-    const isInitialOutreach = (application.followUpCount || 0) === 0;
-    const subject = isInitialOutreach
-      ? `Application for ${application.jobTitle} — ${candidateName}`
-      : `Follow-up #${(application.followUpCount || 0) + 1}: ${application.jobTitle} at ${application.company}`;
-
-    const customCold = application.personalizedColdEmail || application.personalizedCoverLetter;
-    const body =
-      customCold ||
-      `Dear ${recruiterName || `${application.company} Hiring Team`},\n\n` +
-        `I hope you are doing well. I am reaching out regarding the "${application.jobTitle}" position at ${application.company}.\n\n` +
-        `With 5+ years of experience in enterprise application operations, full-stack development, SQL reporting, and cross-functional stakeholder collaboration (${application.matchedSkills.slice(0, 5).join(', ') || 'JavaScript, SQL, Python, REST APIs'}), I would love to discuss how I can add immediate value to your team.\n\n` +
-        `Portfolio: ${candidatePortfolio || 'https://shahistiakshanto.netlify.app/'}\n` +
-        `LinkedIn: ${candidateLinkedin || 'https://www.linkedin.com/in/istiak2426'}\n` +
-        `Direct Phone: ${candidatePhone || '+8801748008483'}\n\n` +
-        `Best regards,\n${candidateName}`;
-
-    onSendFollowUpEmail(application, subject, body, recruiterEmail.trim());
+    const draft = buildRecruiterFollowUpDraft(application, {
+      fullName: candidateName,
+      phone: candidatePhone,
+      portfolioUrl: candidatePortfolio,
+      linkedinUrl: candidateLinkedin,
+    });
+    onSendFollowUpEmail(application, draft.subject, draft.body, recruiterEmail.trim());
   };
 
   const activeDocText =
@@ -255,9 +278,12 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
               href={application.applyUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              title={application.applyUrl}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-slate-50"
             >
-              <span>চাকরির লিংক</span>
+              <span className="font-mono text-[11px]">
+                {formatCleanDomain(application.applyUrl)}
+              </span>
               <ExternalLink className="h-3 w-3" />
             </a>
             <button
@@ -376,7 +402,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-slate-600">
-                  আবেদনের ধাপ
+                  আবেদনের ধাপ (CRM Stage)
                 </label>
                 <select
                   value={status}
@@ -400,6 +426,34 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                   value={nextFollowUpDate}
                   onChange={(e) => setNextFollowUpDate(e.target.value)}
                   className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  অগ্রাধিকার (Priority)
+                </label>
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as DealPriority)}
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                >
+                  <option value="High">{PRIORITY_LABELS_BN.High}</option>
+                  <option value="Medium">{PRIORITY_LABELS_BN.Medium}</option>
+                  <option value="Low">{PRIORITY_LABELS_BN.Low}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  পরবর্তী করণীয় (Next Action)
+                </label>
+                <input
+                  type="text"
+                  value={nextAction}
+                  onChange={(e) => setNextAction(e.target.value)}
+                  placeholder="যেমন: Follow-Up #2: HR-কে কল দিন"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
@@ -568,6 +622,23 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
             </div>
 
             <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-600 mr-1">মাধ্যম:</span>
+                {FOLLOWUP_CHANNELS.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setFollowUpChannel(ch)}
+                    className={`rounded border px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                      followUpChannel === ch
+                        ? 'border-blue-700 bg-blue-700 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {CHANNEL_LABELS_BN[ch]}
+                  </button>
+                ))}
+              </div>
               <input
                 type="text"
                 value={followUpNote}

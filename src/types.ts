@@ -3,6 +3,7 @@ export type WorkMode = 'Any' | 'Remote' | 'Hybrid' | 'On-site';
 export type RoleCategory = 'Tech' | 'Sales & Marketing';
 
 export type ApplicationStatus =
+  | 'Saved'
   | 'Applied'
   | 'Screening'
   | 'Interview'
@@ -10,10 +11,33 @@ export type ApplicationStatus =
   | 'Rejected'
   | 'Withdrawn';
 
+export type FollowUpChannel =
+  | 'Email'
+  | 'Phone'
+  | 'WhatsApp'
+  | 'LinkedIn'
+  | 'Portal';
+
+export type DealPriority = 'High' | 'Medium' | 'Low';
+
+export type JobRegion =
+  | 'Bangladesh'
+  | 'Remote'
+  | 'Germany'
+  | 'Japan'
+  | 'South Korea'
+  | 'China';
+
 export type JobSource =
-  | 'LinkedIn Feed'
   | 'Bdjobs Live'
+  | 'SkillJobs BD'
   | 'Nextjobz BD'
+  | 'LinkedIn Feed'
+  | 'LinkedIn Global'
+  | 'Relocate.me'
+  | 'BerlinStartupJobs'
+  | 'JapanDev'
+  | 'DevKorea'
   | 'Remotive Live'
   | 'RemoteOK Live'
   | 'Jobicy Live'
@@ -79,6 +103,8 @@ export interface JobListing {
   title: string;
   company: string;
   location: string;
+  region?: JobRegion;
+  visaSponsorship?: boolean;
   workMode: Exclude<WorkMode, 'Any'>;
   roleCategory?: RoleCategory;
   salaryMin: number | null;
@@ -155,6 +181,15 @@ export interface ApplicationRecord {
   followUpCadenceDays?: number;
   followUpCount?: number;
   lastContactedAt?: string;
+  lastFollowUpChannel?: FollowUpChannel;
+  nextAction?: string;
+  priority?: DealPriority;
+  followUpLogs?: Array<{
+    id: string;
+    timestamp: string;
+    channel: FollowUpChannel;
+    note: string;
+  }>;
   recruiterName: string;
   recruiterEmail: string;
   recruiterPhone?: string;

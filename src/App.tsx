@@ -8,6 +8,7 @@ import {
   logoutGoogle,
 } from './lib/firebase';
 import {
+  buildRecruiterFollowUpDraft,
   buildStatusUpdateEmailDraft,
   buildSubmissionEmailDraft,
   sendGmailMessage,
@@ -17,6 +18,7 @@ import type {
   ApplicationStatus,
   CandidateProfile,
   EvaluatedJob,
+  FollowUpChannel,
   JobSource,
   NotificationRecord,
   PendingEmailDraft,
@@ -344,7 +346,7 @@ export default function App() {
     }
   };
 
-  const handleApplySingle = async (jobId: string) => {
+  const handleApplyOrSave = async (jobId: string, initialStatus: 'Applied' | 'Saved') => {
     if (!profile?.activeResume) {
       showToast('error', 'আবেদন করার আগে একটি রিজিউমি আপলোড করুন।');
       setActiveTab('profile');
@@ -356,7 +358,7 @@ export default function App() {
       const res = await fetch('/api/applications/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId, method: 'Manual' }),
+        body: JSON.stringify({ jobId, method: 'Manual', status: initialStatus }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'আবেদন যোগ করা যায়নি।');
@@ -369,10 +371,12 @@ export default function App() {
       }
       showToast(
         'success',
-        `"${created[0]?.jobTitle}" ট্র্যাকারে যুক্ত হয়েছে। এখান থেকে AI CV তৈরি ও পোর্টালে জমা দিন।`
+        initialStatus === 'Saved'
+          ? `"${created[0]?.jobTitle}" CRM লিড হিসেবে সংরক্ষিত হয়েছে।`
+          : `"${created[0]?.jobTitle}" ট্র্যাকারে যুক্ত হয়েছে। এখান থেকে AI CV তৈরি ও পোর্টালে জমা দিন।`
       );
 
-      if (profile.notifyOnSubmit && created.length > 0) {
+      if (initialStatus === 'Applied' && profile.notifyOnSubmit && created.length > 0) {
         await sendOrPromptNotification(
           buildSubmissionEmailDraft(created, getNotificationRecipient())
         );
@@ -383,6 +387,9 @@ export default function App() {
       setIsApplyingJobId(null);
     }
   };
+
+  const handleApplySingle = (jobId: string) => handleApplyOrSave(jobId, 'Applied');
+  const handleSaveAsCrmLead = (jobId: string) => handleApplyOrSave(jobId, 'Saved');
 
   const handleImportLinkedInJob = async (payload: {
     applyUrl: string;
@@ -498,13 +505,14 @@ export default function App() {
 
   const handleLogFollowUp = async (
     id: string,
+    channel: FollowUpChannel,
     note: string,
     nextFollowUpDays: number
   ) => {
     const res = await fetch(`/api/applications/${id}/followup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ note, nextFollowUpDays }),
+      body: JSON.stringify({ channel, note, nextFollowUpDays }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -512,7 +520,18 @@ export default function App() {
       return;
     }
     setApplications(data.applications);
-    showToast('success', 'ফলো-আপ টাইমলাইনে সংরক্ষিত হয়েছে।');
+    if (data.jobs) setJobs(data.jobs);
+    showToast('success', `${channel} ফলো-আপ CRM টাইমলাইনে সংরক্ষিত হয়েছে।`);
+  };
+
+  const handleQuickSendFollowUpEmail = (app: ApplicationRecord) => {
+    const draft = buildRecruiterFollowUpDraft(app, {
+      fullName: profile?.fullName || 'Shah Istiak Shanto',
+      phone: profile?.phone,
+      portfolioUrl: profile?.portfolioUrl,
+      linkedinUrl: profile?.linkedinUrl,
+    });
+    handleSendFollowUpEmail(app, draft.subject, draft.body, app.recruiterEmail);
   };
 
   const handleDeleteApplication = async (id: string) => {
@@ -684,6 +703,8 @@ export default function App() {
                 isLoading={isLoading}
                 onSelectApplication={(app) => setSelectedApplicationId(app.id)}
                 onQuickStatusChange={handleQuickStatusChange}
+                onQuickLogFollowUp={handleLogFollowUp}
+                onQuickSendFollowUpEmail={handleQuickSendFollowUpEmail}
                 onNavigateToJobs={() => setActiveTab('jobs')}
               />
             )}
@@ -697,6 +718,7 @@ export default function App() {
                 isApplyingJobId={isApplyingJobId}
                 onSyncWithQuery={handleSyncJobs}
                 onApplySingle={handleApplySingle}
+                onSaveAsCrmLead={handleSaveAsCrmLead}
                 onOpenApplicationById={(appId) => {
                   setSelectedApplicationId(appId);
                 }}
