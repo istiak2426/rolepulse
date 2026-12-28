@@ -120,6 +120,8 @@ export interface JobListing {
   recruiterName?: string;
   recruiterEmail?: string;
   recruiterPhone?: string;
+  companyWebsite?: string;
+  companyAddress?: string;
   companyLinkedinUrl?: string;
   recruiterLinkedinUrl?: string;
 }
@@ -193,6 +195,9 @@ export interface ApplicationRecord {
   recruiterName: string;
   recruiterEmail: string;
   recruiterPhone?: string;
+  companyWebsite?: string;
+  companyAddress?: string;
+  companySummary?: string;
   companyLinkedinUrl?: string;
   recruiterLinkedinUrl?: string;
   notes: string;

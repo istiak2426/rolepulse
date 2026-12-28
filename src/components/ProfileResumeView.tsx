@@ -681,7 +681,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={25}
+                  max={50}
                   value={maxAutoApplyPerBatch}
                   onChange={(e) => setMaxAutoApplyPerBatch(Number(e.target.value))}
                   className="w-16 rounded-md border border-slate-200 px-2 py-1 font-mono text-xs text-slate-900 tabular-nums"

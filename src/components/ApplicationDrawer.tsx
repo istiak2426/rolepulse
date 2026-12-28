@@ -10,10 +10,13 @@ import {
   Sparkles,
   Phone,
   Copy,
-  Printer,
+  Download,
   Linkedin,
   RefreshCw,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
 import type {
   ApplicationRecord,
   ApplicationStatus,
@@ -222,22 +225,60 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
     setTimeout(() => setCopiedTab(null), 2000);
   };
 
-  const handlePrintCv = () => {
-    if (!application.personalizedCvText) return;
-    const htmlSafe = application.personalizedCvText
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-    const blob = new Blob(
-      [
-        `<!doctype html><html><head><meta charset="utf-8"><title>${candidateName} - ${application.jobTitle} CV</title><style>body{font-family:Arial,Helvetica,sans-serif;max-width:780px;margin:32px auto;padding:0 24px;color:#0f172a;line-height:1.55;font-size:13px;}pre{white-space:pre-wrap;font-family:inherit;margin:0;}</style></head><body><pre>${htmlSafe}</pre></body></html>`,
-      ],
-      { type: 'text/html' }
-    );
+  const downloadAsPdf = (content: string, docLabel: string) => {
+    if (!content.trim()) return;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 42;
+    const maxLineWidth = pageWidth - margin * 2;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text(candidateName, margin, margin);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`${docLabel} — ${application.jobTitle} at ${application.company}`, margin, margin + 16);
+
+    doc.setDrawColor(203, 213, 225);
+    doc.line(margin, margin + 24, pageWidth - margin, margin + 24);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(30, 41, 59);
+
+    const lines = doc.splitTextToSize(content.replace(/\r\n/g, '\n'), maxLineWidth);
+    let y = margin + 44;
+    const lineHeight = 14;
+
+    for (const line of lines) {
+      if (y > pageHeight - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(String(line), margin, y);
+      y += lineHeight;
+    }
+
+    const safeName = candidateName.replace(/\s+/g, '_');
+    const safeCompany = application.company.replace(/[^a-zA-Z0-9]+/g, '_');
+    const safeDoc = docLabel.replace(/\s+/g, '_');
+    doc.save(`${safeName}_${safeCompany}_${safeDoc}.pdf`);
+  };
+
+  const downloadAsTxt = (content: string, docLabel: string) => {
+    if (!content.trim()) return;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
+    const safeName = candidateName.replace(/\s+/g, '_');
+    const safeCompany = application.company.replace(/[^a-zA-Z0-9]+/g, '_');
+    const safeDoc = docLabel.replace(/\s+/g, '_');
     a.href = url;
-    a.download = `${candidateName.replace(/\s+/g, '_')}_${application.company.replace(/[^a-zA-Z0-9]+/g, '_')}_CV.html`;
+    a.download = `${safeName}_${safeCompany}_${safeDoc}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -246,6 +287,12 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
   const whatsappUrl = phoneClean
     ? `https://wa.me/${phoneClean.replace(/^\+/, '').replace(/^01/, '8801')}`
     : '';
+
+  const hasTailoredDocs = Boolean(application.personalizedCvText?.trim());
+  const hasEmailSent = application.timeline.some((evt) => evt.type === 'EMAIL_SENT');
+  const hasSubmitted = application.status !== 'Saved' || hasEmailSent;
+  const hasFollowedUp = (application.followUpCount || 0) > 0;
+  const checklistDoneCount = [hasTailoredDocs, hasSubmitted, hasFollowedUp].filter(Boolean).length;
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/35">
@@ -298,6 +345,143 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {/* One-Click Apply Checklist */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                দ্রুত আবেদন চেকলিস্ট
+              </h3>
+              <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700 tabular-nums">
+                {checklistDoneCount}/3 সম্পন্ন
+              </span>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              {/* Step 1: Tailor & Download */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {hasTailoredDocs ? (
+                    <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="h-4 w-4 text-slate-300 shrink-0" />
+                  )}
+                  <span className={hasTailoredDocs ? 'text-slate-900 font-medium' : 'text-slate-600'}>
+                    ১. এই পদের জন্য কাস্টম CV ও Cover Letter তৈরি/ডাউনলোড
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!hasTailoredDocs ? (
+                    <button
+                      type="button"
+                      onClick={handlePersonalize}
+                      disabled={isPersonalizing}
+                      className="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isPersonalizing ? 'তৈরি হচ্ছে...' : 'AI তৈরি করুন'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => downloadAsPdf(application.personalizedCvText || '', 'CV')}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>CV PDF</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Step 2: Submit on Portal or Send via Gmail */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {hasSubmitted ? (
+                    <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="h-4 w-4 text-slate-300 shrink-0" />
+                  )}
+                  <span className={hasSubmitted ? 'text-slate-900 font-medium' : 'text-slate-600'}>
+                    ২. পোর্টালে আবেদন জমা দিন অথবা Gmail-এ ইমেইল পাঠান
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={application.applyUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <span>পোর্টাল খুলুন</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleComposeRecruiterFollowUp}
+                    className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
+                  >
+                    <Mail className="h-3 w-3" />
+                    <span>Gmail</span>
+                  </button>
+                  {application.status === 'Saved' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateApplication(application.id, { status: 'Applied' }, false)
+                      }
+                      className="rounded bg-blue-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
+                    >
+                      আবেদন সম্পন্ন
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Step 3: LinkedIn Follow + Follow-Up */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {hasFollowedUp ? (
+                    <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="h-4 w-4 text-slate-300 shrink-0" />
+                  )}
+                  <span className={hasFollowedUp ? 'text-slate-900 font-medium' : 'text-slate-600'}>
+                    ৩. LinkedIn-এ HR ফলো ও ফলো-আপ লগ করুন
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={
+                      recruiterLinkedinUrl ||
+                      `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+                        `${application.company} HR Recruiter Talent Acquisition`
+                      )}`
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-slate-50"
+                  >
+                    <Linkedin className="h-3 w-3" />
+                    <span>HR খুঁজুন</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onLogFollowUp(
+                        application.id,
+                        'LinkedIn',
+                        `${application.company} recruiter outreach & LinkedIn follow`,
+                        2
+                      )
+                    }
+                    className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    লগ (+২ দিন)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* AI Personalized CV & Cover Letter Studio */}
           <div className="rounded-lg border border-blue-200 bg-blue-50/35 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -352,7 +536,7 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {activeDocText && (
                   <button
                     type="button"
@@ -360,17 +544,37 @@ export const ApplicationDrawer: React.FC<ApplicationDrawerProps> = ({
                     className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     <Copy className="h-3 w-3" />
-                    <span>{copiedTab === docTab ? 'কপি হয়েছে' : 'কপি করুন'}</span>
+                    <span>{copiedTab === docTab ? 'কপি হয়েছে' : 'কপি'}</span>
                   </button>
                 )}
-                {docTab === 'cv' && application.personalizedCvText && (
+                {activeDocText && (
                   <button
                     type="button"
-                    onClick={handlePrintCv}
+                    onClick={() =>
+                      downloadAsTxt(
+                        activeDocText,
+                        docTab === 'cv' ? 'CV' : docTab === 'cover' ? 'Cover_Letter' : 'Outreach_Email'
+                      )
+                    }
                     className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    <Printer className="h-3 w-3" />
-                    <span>ডাউনলোড CV</span>
+                    <FileText className="h-3 w-3" />
+                    <span>TXT</span>
+                  </button>
+                )}
+                {activeDocText && (docTab === 'cv' || docTab === 'cover') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadAsPdf(
+                        activeDocText,
+                        docTab === 'cv' ? 'CV' : 'Cover_Letter'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>PDF ডাউনলোড</span>
                   </button>
                 )}
               </div>

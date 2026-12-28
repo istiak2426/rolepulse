@@ -9,8 +9,6 @@ import {
 } from './lib/firebase';
 import {
   buildRecruiterFollowUpDraft,
-  buildStatusUpdateEmailDraft,
-  buildSubmissionEmailDraft,
   sendGmailMessage,
 } from './lib/gmail';
 import type {
@@ -19,7 +17,6 @@ import type {
   CandidateProfile,
   EvaluatedJob,
   FollowUpChannel,
-  JobSource,
   NotificationRecord,
   PendingEmailDraft,
   SyncMeta,
@@ -28,9 +25,7 @@ import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { OverviewPipelineView } from './components/OverviewPipelineView';
 import { JobFeedView } from './components/JobFeedView';
-import { ProfileResumeView } from './components/ProfileResumeView';
-import { NotificationsView } from './components/NotificationsView';
-import { ApplicationDrawer } from './components/ApplicationDrawer';
+import { SettingsView } from './components/SettingsView';
 import { EmailConfirmModal } from './components/EmailConfirmModal';
 
 interface ToastMessage {
@@ -40,18 +35,16 @@ interface ToastMessage {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [activeTab, setActiveTab] = useState<NavTab>('jobs');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isAutoApplying, setIsAutoApplying] = useState(false);
   const [isApplyingJobId, setIsApplyingJobId] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [jobs, setJobs] = useState<EvaluatedJob[]>([]);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
-  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [syncMeta, setSyncMeta] = useState<SyncMeta>({
     lastSyncedAt: null,
     liveSourcesQueried: [],
@@ -59,7 +52,7 @@ export default function App() {
     totalJobs: 0,
   });
 
-  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(null);
+  const [focusedApplicationId, setFocusedApplicationId] = useState<string | null>(null);
 
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [hasGmailToken, setHasGmailToken] = useState(false);
@@ -75,21 +68,20 @@ export default function App() {
     setToast({ id, tone, text });
     setTimeout(() => {
       setToast((curr) => (curr?.id === id ? null : curr));
-    }, 5000);
+    }, 4500);
   }, []);
 
   const loadBootstrap = useCallback(async () => {
     try {
       const res = await fetch('/api/bootstrap');
-      if (!res.ok) throw new Error('ওয়ার্কস্পেসের তথ্য লোড করা যায়নি।');
+      if (!res.ok) throw new Error('Could not load workspace.');
       const data = await res.json();
       setProfile(data.profile);
       setJobs(data.jobs);
       setApplications(data.applications);
-      setNotifications(data.notifications);
       setSyncMeta(data.syncMeta);
     } catch (err: any) {
-      showToast('error', err?.message || 'ওয়ার্কস্পেস লোড করতে সমস্যা হয়েছে।');
+      showToast('error', err?.message || 'Failed to load workspace.');
     } finally {
       setIsLoading(false);
     }
@@ -119,9 +111,9 @@ export default function App() {
       const result = await googleSignIn();
       setGoogleUser(result.user);
       setHasGmailToken(Boolean(result.accessToken));
-      showToast('success', `${result.user.email} অ্যাকাউন্টের সাথে Gmail সংযুক্ত হয়েছে।`);
+      showToast('success', `Gmail connected (${result.user.email}).`);
     } catch (err: any) {
-      showToast('error', err?.message || 'Google সাইন ইন বাতিল হয়েছে বা ব্যর্থ হয়েছে।');
+      showToast('error', err?.message || 'Google sign-in failed.');
     } finally {
       setIsSigningIn(false);
     }
@@ -131,7 +123,7 @@ export default function App() {
     await logoutGoogle();
     setGoogleUser(null);
     setHasGmailToken(false);
-    showToast('success', 'Google অ্যাকাউন্ট থেকে সাইন আউট করা হয়েছে।');
+    showToast('success', 'Signed out of Google.');
   };
 
   const logNotificationRecord = async (
@@ -144,7 +136,6 @@ export default function App() {
     });
     if (res.ok) {
       const data = await res.json();
-      setNotifications(data.notifications);
       if (data.applications) setApplications(data.applications);
     }
   };
@@ -170,7 +161,7 @@ export default function App() {
       });
 
       setPendingEmail(null);
-      showToast('success', `${draft.recipient} ঠিকানায় Gmail ইমেইল পাঠানো হয়েছে।`);
+      showToast('success', `Email sent to ${draft.recipient}.`);
     } catch (err: any) {
       await logNotificationRecord({
         trigger: draft.trigger,
@@ -178,29 +169,19 @@ export default function App() {
         subject: draft.subject,
         bodyPreview: draft.bodyText.slice(0, 180),
         deliveryStatus: 'Failed',
-        errorMessage: err?.message || 'Gmail পাঠানো ব্যর্থ হয়েছে',
+        errorMessage: err?.message || 'Gmail send failed',
         applicationId: draft.applicationId,
       });
-      showToast('error', err?.message || 'Gmail পাঠানো যায়নি।');
+      showToast('error', err?.message || 'Could not send email via Gmail.');
     } finally {
       setIsSendingEmail(false);
-    }
-  };
-
-  // Auto-send self-notifications when Gmail token is ready; prompt modal only if token missing
-  const sendOrPromptNotification = async (draft: PendingEmailDraft) => {
-    const token = getAccessToken();
-    if (token) {
-      await dispatchDraftWithToken(draft, token);
-    } else {
-      setPendingEmail(draft);
     }
   };
 
   const handleConfirmSendEmail = async (editedDraft: PendingEmailDraft) => {
     const token = getAccessToken();
     if (!token) {
-      showToast('error', 'Gmail বিজ্ঞপ্তি পাঠাতে অনুগ্রহ করে Google দিয়ে সাইন ইন করুন।');
+      showToast('error', 'Please connect Gmail first.');
       return;
     }
     await dispatchDraftWithToken(editedDraft, token);
@@ -214,184 +195,83 @@ export default function App() {
       setHasGmailToken(true);
       await dispatchDraftWithToken(editedDraft, result.accessToken);
     } catch (err: any) {
-      showToast('error', err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।');
+      showToast('error', err?.message || 'Google sign-in failed.');
     } finally {
       setIsSigningIn(false);
     }
   };
 
-  const handleCancelEmail = async () => {
-    if (pendingEmail && !pendingEmail.isEditableCompose) {
-      await logNotificationRecord({
-        trigger: pendingEmail.trigger,
-        recipient: pendingEmail.recipient,
-        subject: pendingEmail.subject,
-        bodyPreview: pendingEmail.bodyText.slice(0, 180),
-        deliveryStatus: 'Skipped',
-        applicationId: pendingEmail.applicationId,
-      });
-    }
-    setPendingEmail(null);
-  };
-
-  const getNotificationRecipient = useCallback(() => {
-    return (
-      profile?.notificationEmail ||
-      googleUser?.email ||
-      'istiak2426@gmail.com'
-    );
-  }, [profile, googleUser]);
-
-  const handleRunAutoApply = async () => {
-    if (!profile?.activeResume) {
-      showToast('error', 'প্রথমে "দক্ষতা, বেতন ও রিজিউমি" পাতায় একটি রিজিউমি আপলোড করুন।');
-      setActiveTab('profile');
-      return;
-    }
-
-    setIsAutoApplying(true);
-    try {
-      const res = await fetch('/api/applications/auto-apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'অটো-প্রস্তুতি ব্যর্থ হয়েছে।');
-      }
-
-      setApplications(data.applications);
-      setJobs(data.jobs);
-
-      const created: ApplicationRecord[] = data.created || [];
-      if (created.length === 0) {
-        showToast(
-          'error',
-          'আপনার বর্তমান দক্ষতা ও বেতনের শর্ত অনুযায়ী নতুন কোনো যোগ্য চাকরি পাওয়া যায়নি।'
-        );
-        return;
-      }
-
-      showToast(
-        'success',
-        `${created.length}টি যোগ্য চাকরি ট্র্যাকারে যোগ হয়েছে। ড্রয়ার থেকে AI CV তৈরি ও পোর্টালে জমা দিন।`
-      );
-
-      if (profile.notifyOnSubmit) {
-        await sendOrPromptNotification(
-          buildSubmissionEmailDraft(created, getNotificationRecipient())
-        );
-      }
-    } catch (err: any) {
-      showToast('error', err?.message || 'অটো-প্রস্তুতি সম্পন্ন করা যায়নি।');
-    } finally {
-      setIsAutoApplying(false);
-    }
-  };
-
-  const handleSyncJobs = async (
-    query?: string,
-    location?: string,
-    sources?: JobSource[],
-    includeSalesMarketing?: boolean
-  ) => {
+  const handleSyncJobs = async () => {
     setIsSyncing(true);
     try {
       const res = await fetch('/api/jobs/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query: query ?? profile?.targetQuery,
-          location: location ?? profile?.targetLocation,
-          sources: sources ?? profile?.enabledSources,
-          includeSalesMarketing: includeSalesMarketing ?? profile?.includeSalesMarketing,
+          location: 'Dhaka, Bangladesh',
+          includeSalesMarketing: true,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'চাকরি সিঙ্ক ব্যর্থ হয়েছে।');
+      if (!res.ok) throw new Error(data.error || 'Sync failed.');
 
       setJobs(data.jobs);
       setSyncMeta(data.syncMeta);
       if (data.profile) setProfile(data.profile);
 
-      if (query !== undefined || location !== undefined || includeSalesMarketing !== undefined) {
-        await fetch('/api/profile', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            targetQuery: query ?? profile?.targetQuery,
-            targetLocation: location ?? profile?.targetLocation,
-            includeSalesMarketing: includeSalesMarketing ?? profile?.includeSalesMarketing,
-          }),
-        });
-      }
-
-      const qualifiedNow = (data.jobs as EvaluatedJob[]).filter(
-        (j) => j.evaluation.qualifiesForAutoApply && !j.alreadyApplied
-      ).length;
-
-      showToast(
-        'success',
-        `${data.jobs.length}টি আসল চাকরি সিঙ্ক হয়েছে (${qualifiedNow}টি আপনার শর্তের সাথে মিলেছে)।`
-      );
-
-      if (profile?.autoApplyAfterSync && qualifiedNow > 0) {
-        await handleRunAutoApply();
-      }
+      showToast('success', `Refreshed ${data.jobs.length} Bangladesh jobs.`);
     } catch (err: any) {
-      showToast('error', err?.message || 'চাকরি সিঙ্ক করা যায়নি।');
+      showToast('error', err?.message || 'Could not refresh jobs.');
     } finally {
       setIsSyncing(false);
     }
   };
 
-  const handleApplyOrSave = async (jobId: string, initialStatus: 'Applied' | 'Saved') => {
-    if (!profile?.activeResume) {
-      showToast('error', 'আবেদন করার আগে একটি রিজিউমি আপলোড করুন।');
-      setActiveTab('profile');
-      return;
-    }
-
+  const handleApplySingle = async (jobId: string) => {
     setIsApplyingJobId(jobId);
     try {
       const res = await fetch('/api/applications/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId, method: 'Manual', status: initialStatus }),
+        body: JSON.stringify({ jobId, method: 'Manual', status: 'Applied' }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'আবেদন যোগ করা যায়নি।');
+      if (!res.ok) throw new Error(data.error || 'Could not move job to Follow-Up.');
 
       setApplications(data.applications);
       setJobs(data.jobs);
-      const created: ApplicationRecord[] = data.created || [];
-      if (created[0]) {
-        setSelectedApplicationId(created[0].id);
-      }
-      showToast(
-        'success',
-        initialStatus === 'Saved'
-          ? `"${created[0]?.jobTitle}" CRM লিড হিসেবে সংরক্ষিত হয়েছে।`
-          : `"${created[0]?.jobTitle}" ট্র্যাকারে যুক্ত হয়েছে। এখান থেকে AI CV তৈরি ও পোর্টালে জমা দিন।`
-      );
 
-      if (initialStatus === 'Applied' && profile.notifyOnSubmit && created.length > 0) {
-        await sendOrPromptNotification(
-          buildSubmissionEmailDraft(created, getNotificationRecipient())
+      const created: ApplicationRecord | undefined = data.created?.[0];
+      if (created) {
+        setFocusedApplicationId(created.id);
+        setActiveTab('overview');
+        const foundContact = Boolean(
+          created.recruiterEmail || created.recruiterPhone || created.companyWebsite
+        );
+        showToast(
+          'success',
+          foundContact
+            ? `Moved "${created.company}" to Follow-Up with company & contact info.`
+            : `Moved "${created.company}" to Follow-Up. Use Find HR or Google HR to add recruiter phone/email.`
         );
       }
     } catch (err: any) {
-      showToast('error', err?.message || 'আবেদন যোগ করতে ব্যর্থ হয়েছে।');
+      showToast('error', err?.message || 'Failed to mark job as applied.');
     } finally {
       setIsApplyingJobId(null);
     }
   };
 
-  const handleApplySingle = (jobId: string) => handleApplyOrSave(jobId, 'Applied');
-  const handleSaveAsCrmLead = (jobId: string) => handleApplyOrSave(jobId, 'Saved');
+  const handleGoToFollowUp = useCallback((applicationId: string) => {
+    setFocusedApplicationId(applicationId);
+    setActiveTab('overview');
+  }, []);
 
-  const handleImportLinkedInJob = async (payload: {
+  const handleClearFocus = useCallback(() => {
+    setFocusedApplicationId(null);
+  }, []);
+
+  const handleImportJob = async (payload: {
     applyUrl: string;
     title: string;
     company: string;
@@ -411,18 +291,17 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'চাকরি যোগ করা যায়নি।');
+      showToast('error', data.error || 'Could not add job.');
       return;
     }
     setJobs(data.jobs);
     setSyncMeta(data.syncMeta);
-    showToast('success', `"${payload.title}" যোগ ও মূল্যায়ন করা হয়েছে।`);
+    showToast('success', `Added "${payload.title}".`);
   };
 
   const handleUpdateApplication = async (
     id: string,
-    patch: Partial<ApplicationRecord>,
-    triggerEmailOnStatusChange = false
+    patch: Partial<ApplicationRecord>
   ) => {
     const res = await fetch(`/api/applications/${id}`, {
       method: 'PATCH',
@@ -431,42 +310,20 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'হালনাগাদ ব্যর্থ হয়েছে।');
+      showToast('error', data.error || 'Update failed.');
       return;
     }
     setApplications(data.applications);
     setJobs(data.jobs);
-    showToast('success', 'আবেদনের তথ্য হালনাগাদ হয়েছে।');
-
-    if (
-      triggerEmailOnStatusChange &&
-      profile?.notifyOnStatusUpdate &&
-      data.application
-    ) {
-      await sendOrPromptNotification(
-        buildStatusUpdateEmailDraft(
-          data.application,
-          data.previousStatus,
-          getNotificationRecipient()
-        )
-      );
-    }
+    showToast('success', 'Saved.');
   };
 
-  const handlePersonalizeApplication = async (id: string) => {
-    const res = await fetch('/api/applications/personalize', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ applicationId: id }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast('error', data.error || 'AI CV তৈরি ব্যর্থ হয়েছে।');
-      return;
-    }
-    if (data.applications) setApplications(data.applications);
-    if (data.jobs) setJobs(data.jobs);
-    showToast('success', 'আপনার টেমপ্লেট অনুযায়ী Personalized CV ও Cover Letter তৈরি হয়েছে!');
+  const handleQuickStatusChange = async (
+    app: ApplicationRecord,
+    newStatus: ApplicationStatus
+  ) => {
+    if (app.status === newStatus) return;
+    await handleUpdateApplication(app.id, { status: newStatus });
   };
 
   const handleEnrichApplication = async (id: string) => {
@@ -477,7 +334,7 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'কনট্যাক্ট তথ্য সংগ্রহ ব্যর্থ হয়েছে।');
+      showToast('error', data.error || 'Could not fetch company info.');
       return;
     }
     if (data.applications) setApplications(data.applications);
@@ -485,22 +342,15 @@ export default function App() {
     const foundAny = Boolean(
       data.enriched?.recruiterEmail ||
         data.enriched?.recruiterPhone ||
-        data.enriched?.recruiterName
+        data.enriched?.companyWebsite ||
+        data.enriched?.companyAddress
     );
     showToast(
       foundAny ? 'success' : 'error',
       foundAny
-        ? 'জব পেজ থেকে রিক্রুটার / কোম্পানির কনট্যাক্ট তথ্য আপডেট করা হয়েছে।'
-        : 'জব পেজে সরাসরি ইমেইল বা ফোন নম্বর প্রকাশ করা নেই; অনুগ্রহ করে LinkedIn লিংক বা ম্যানুয়াল তথ্য ব্যবহার করুন।'
+        ? 'Updated company & recruiter info.'
+        : 'No public phone/email found on the job page. Try Find HR or Google HR.'
     );
-  };
-
-  const handleQuickStatusChange = async (
-    app: ApplicationRecord,
-    newStatus: ApplicationStatus
-  ) => {
-    if (app.status === newStatus) return;
-    await handleUpdateApplication(app.id, { status: newStatus }, true);
   };
 
   const handleLogFollowUp = async (
@@ -516,22 +366,31 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'ফলো-আপ সংরক্ষণ করা যায়নি।');
+      showToast('error', data.error || 'Could not log follow-up.');
       return;
     }
     setApplications(data.applications);
     if (data.jobs) setJobs(data.jobs);
-    showToast('success', `${channel} ফলো-আপ CRM টাইমলাইনে সংরক্ষিত হয়েছে।`);
+    showToast('success', `Logged ${channel} follow-up (+${nextFollowUpDays}d).`);
   };
 
-  const handleQuickSendFollowUpEmail = (app: ApplicationRecord) => {
+  const handleSendFollowUpEmail = (app: ApplicationRecord) => {
     const draft = buildRecruiterFollowUpDraft(app, {
       fullName: profile?.fullName || 'Shah Istiak Shanto',
       phone: profile?.phone,
       portfolioUrl: profile?.portfolioUrl,
       linkedinUrl: profile?.linkedinUrl,
     });
-    handleSendFollowUpEmail(app, draft.subject, draft.body, app.recruiterEmail);
+    setPendingEmail({
+      id: `followup_${Date.now()}`,
+      trigger: 'Follow-Up Sent',
+      recipient: app.recruiterEmail || '',
+      subject: draft.subject,
+      bodyText: draft.body,
+      applicationId: app.id,
+      summaryLines: [`${app.recruiterName || app.company} (${app.jobTitle})`],
+      isEditableCompose: true,
+    });
   };
 
   const handleDeleteApplication = async (id: string) => {
@@ -540,8 +399,7 @@ export default function App() {
     if (res.ok) {
       setApplications(data.applications);
       setJobs(data.jobs);
-      setSelectedApplicationId(null);
-      showToast('success', 'আবেদনটি ট্র্যাকার থেকে সরানো হয়েছে।');
+      showToast('success', 'Removed from Follow-Up.');
     }
   };
 
@@ -553,12 +411,12 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'সেটিংস সংরক্ষণ করা যায়নি।');
+      showToast('error', data.error || 'Could not save settings.');
       return;
     }
     setProfile(data.profile);
     setJobs(data.jobs);
-    showToast('success', 'শর্তাবলি ও টেমপ্লেট সংরক্ষিত হয়েছে।');
+    showToast('success', 'Settings saved.');
   };
 
   const handleUploadResume = async (file: File, mergeSkills: boolean) => {
@@ -572,65 +430,12 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'রিজিউমি আপলোড ব্যর্থ হয়েছে।');
+      showToast('error', data.error || 'Upload failed.');
       return;
     }
     setProfile(data.profile);
     setJobs(data.jobs);
-    showToast(
-      'success',
-      `${data.resume.filename} আপলোড হয়েছে (${data.resume.extractedSkills.length}টি দক্ষতা শনাক্ত)।`
-    );
-  };
-
-  const handleUploadTemplate = async (file: File) => {
-    const formData = new FormData();
-    formData.append('template', file);
-
-    const res = await fetch('/api/template/upload', {
-      method: 'POST',
-      body: formData,
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast('error', data.error || 'CV টেমপ্লেট আপলোড ব্যর্থ হয়েছে।');
-      return;
-    }
-    setProfile(data.profile);
-    showToast('success', `${data.template.filename} CV টেমপ্লেট হিসেবে সংরক্ষিত হয়েছে।`);
-  };
-
-  const handleSendTestNotification = (recipient: string) => {
-    setPendingEmail({
-      id: `test_${Date.now()}`,
-      trigger: 'Test Alert',
-      recipient: recipient || getNotificationRecipient(),
-      subject: 'RolePulse: Test Gmail Notification',
-      bodyText:
-        'Hello,\n\nThis is a test email from RolePulse confirming that your Gmail notifications and recruiter outreach composer are active.\n\n— RolePulse Application Tracker',
-      summaryLines: ['RolePulse test email notification'],
-      isEditableCompose: true,
-    });
-  };
-
-  const handleSendFollowUpEmail = (
-    app: ApplicationRecord,
-    subject: string,
-    bodyText: string,
-    recipientOverride?: string
-  ) => {
-    setPendingEmail({
-      id: `followup_${Date.now()}`,
-      trigger: 'Follow-Up Sent',
-      recipient: recipientOverride ?? app.recruiterEmail,
-      subject,
-      bodyText,
-      applicationId: app.id,
-      summaryLines: [
-        `${app.recruiterName || app.company} (${app.jobTitle})`,
-      ],
-      isEditableCompose: true,
-    });
+    showToast('success', `Uploaded ${data.resume.filename}.`);
   };
 
   const counts = useMemo(() => {
@@ -642,27 +447,17 @@ export default function App() {
       return new Date(app.nextFollowUpAt).getTime() <= Date.now() + 24 * 3600 * 1000;
     }).length;
 
-    const qualifiedJobs = jobs.filter(
-      (j) => j.evaluation.qualifiesForAutoApply && !j.alreadyApplied
-    ).length;
-
     return {
       applications: applications.length,
       followUpsDue,
-      qualifiedJobs,
-      notifications: notifications.length,
+      totalJobs: jobs.length,
     };
-  }, [applications, jobs, notifications]);
-
-  const selectedApplication = useMemo(
-    () => applications.find((a) => a.id === selectedApplicationId) ?? null,
-    [applications, selectedApplicationId]
-  );
+  }, [applications, jobs]);
 
   if (!profile) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
-        ওয়ার্কস্পেস ও লাইভ চাকরি লোড হচ্ছে...
+        Loading Bangladesh jobs...
       </div>
     );
   }
@@ -687,89 +482,55 @@ export default function App() {
         <TopBar
           activeTab={activeTab}
           isSyncing={isSyncing}
-          isAutoApplying={isAutoApplying}
-          qualifiedUnappliedCount={counts.qualifiedJobs}
-          onSyncJobs={() => handleSyncJobs()}
-          onRunAutoApply={handleRunAutoApply}
+          onSyncJobs={handleSyncJobs}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-          <div className="mx-auto max-w-6xl">
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="mx-auto max-w-5xl">
+            {activeTab === 'jobs' && (
+              <JobFeedView
+                jobs={jobs}
+                syncMeta={syncMeta}
+                isSyncing={isSyncing}
+                isApplyingJobId={isApplyingJobId}
+                onApplySingle={handleApplySingle}
+                onGoToFollowUp={handleGoToFollowUp}
+                onImportJob={handleImportJob}
+              />
+            )}
+
             {activeTab === 'overview' && (
               <OverviewPipelineView
                 applications={applications}
-                jobs={jobs}
                 isLoading={isLoading}
-                onSelectApplication={(app) => setSelectedApplicationId(app.id)}
+                focusedApplicationId={focusedApplicationId}
+                onClearFocus={handleClearFocus}
                 onQuickStatusChange={handleQuickStatusChange}
-                onQuickLogFollowUp={handleLogFollowUp}
-                onQuickSendFollowUpEmail={handleQuickSendFollowUpEmail}
+                onUpdateApplication={handleUpdateApplication}
+                onEnrichApplication={handleEnrichApplication}
+                onLogFollowUp={handleLogFollowUp}
+                onSendFollowUpEmail={handleSendFollowUpEmail}
+                onDeleteApplication={handleDeleteApplication}
                 onNavigateToJobs={() => setActiveTab('jobs')}
               />
             )}
 
-            {activeTab === 'jobs' && (
-              <JobFeedView
-                jobs={jobs}
-                profile={profile}
-                syncMeta={syncMeta}
-                isSyncing={isSyncing}
-                isApplyingJobId={isApplyingJobId}
-                onSyncWithQuery={handleSyncJobs}
-                onApplySingle={handleApplySingle}
-                onSaveAsCrmLead={handleSaveAsCrmLead}
-                onOpenApplicationById={(appId) => {
-                  setSelectedApplicationId(appId);
-                }}
-                onRunAutoApply={handleRunAutoApply}
-                onImportLinkedInJob={handleImportLinkedInJob}
-                onToggleUndisclosedSalary={(include) =>
-                  handleSaveProfile({ includeUndisclosedSalary: include })
-                }
-                onNavigateToProfile={() => setActiveTab('profile')}
-              />
-            )}
-
             {activeTab === 'profile' && (
-              <ProfileResumeView
+              <SettingsView
                 profile={profile}
-                onSaveProfile={handleSaveProfile}
-                onUploadResume={handleUploadResume}
-                onUploadTemplate={handleUploadTemplate}
-              />
-            )}
-
-            {activeTab === 'notifications' && (
-              <NotificationsView
-                profile={profile}
-                notifications={notifications}
                 googleUser={googleUser}
                 hasGmailToken={hasGmailToken}
                 isSigningIn={isSigningIn}
                 onGoogleSignIn={handleGoogleSignIn}
-                onSaveNotificationPrefs={handleSaveProfile}
-                onSendTestNotification={handleSendTestNotification}
+                onGoogleSignOut={handleGoogleSignOut}
+                onSaveProfile={handleSaveProfile}
+                onUploadResume={handleUploadResume}
               />
             )}
           </div>
         </main>
       </div>
-
-      <ApplicationDrawer
-        application={selectedApplication}
-        candidateName={profile.fullName}
-        candidatePhone={profile.phone}
-        candidatePortfolio={profile.portfolioUrl}
-        candidateLinkedin={profile.linkedinUrl}
-        onClose={() => setSelectedApplicationId(null)}
-        onUpdateApplication={handleUpdateApplication}
-        onLogFollowUp={handleLogFollowUp}
-        onSendFollowUpEmail={handleSendFollowUpEmail}
-        onPersonalizeApplication={handlePersonalizeApplication}
-        onEnrichApplication={handleEnrichApplication}
-        onDelete={handleDeleteApplication}
-      />
 
       <EmailConfirmModal
         draft={pendingEmail}
@@ -777,7 +538,7 @@ export default function App() {
         hasGmailToken={hasGmailToken}
         onConfirmSend={handleConfirmSendEmail}
         onConnectAndSend={handleConnectAndSendEmail}
-        onCancel={handleCancelEmail}
+        onCancel={() => setPendingEmail(null)}
       />
 
       {toast && (
@@ -798,8 +559,8 @@ export default function App() {
           <button
             type="button"
             onClick={() => setToast(null)}
-            aria-label="বিজ্ঞপ্তি বন্ধ করুন"
-            className="text-slate-400 hover:text-slate-700"
+            aria-label="Close alert"
+            className="text-slate-400 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
