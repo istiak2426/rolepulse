@@ -204,7 +204,7 @@ IT INTERN | Walton Digi-Tech Industries Ltd., Bangladesh | Jan 2022 – Jun 2022
 
 SELECTED PROJECTS (LIVE DEMOS: shahistiakshanto.netlify.app)
 - Factory ERP — Indigo Denim: unified role-based ERP covering production, raw material stock, payroll, and financial reporting.
-- Editorial platform — Doinik Dhaboni: streamlined daily newsroom publishing workflows with structured content entry.
+- Editorial platform — Doinik Obhimot (https://doinikobhimot.vercel.app/): streamlined daily newsroom publishing workflows with structured content entry.
 - E-commerce storefront — Explore Electronics: structured catalog filtering, validated specifications, and responsive shopping flow.
 
 DIGITAL SKILLS
@@ -821,7 +821,7 @@ function createInitialStore(): StoreData {
     uploadedAt: nowIso,
     fileUrl: '/assets/aistudio/Shah_Istiak_Shanto_CV__1__fb2de94c.pdf',
     extractedText:
-      'SHAH ISTIAK SHANTO — Europass Curriculum Vitae — Software Engineer (Node.js, SQL, Python automation). Dhaka, Bangladesh | Phone: +880 1748 008483 | Email: istiak2426@gmail.com | Website: shahistiakshanto.netlify.app | DOB: 20 March 1996 | Nationality: Bangladeshi. Seeking software engineering role with visa sponsorship (Germany, Japan, South Korea, China & Europe). 5 years experience in enterprise applications, SQL reporting, Python automation, and REST API integration. Languages: Bengali (native), English (B2), German (A1 basic user). EXPERIENCE: Enterprise Application Executive at Prothom Alo (Mar 2024 – present); Junior Software Engineer at bdnews24.com (Jun 2022 – Feb 2024); IT Intern at Walton Digi-Tech Industries Ltd. (Jan 2022 – Jun 2022, Jonoshumari 2022, 400,000+ tablets). EDUCATION: B.Sc. in CSE (BUBT, 2015–2019, CGPA 2.95/4.00); HSC Bangladesh Navy College (2012–2014, GPA 4.80/5.00). SELECTED PROJECTS: Factory ERP - Indigo Denim; Editorial platform - Doinik Dhaboni; E-commerce storefront - Explore Electronics. DIGITAL SKILLS: Node.js, JavaScript, Python, C#, ASP.NET, REST APIs, SQL Server, MariaDB, SQL reporting, KPI reports, query optimization, ETL, data validation, Windows Server, Linux, enterprise application support, user access management, Git, LLM-assisted workflows, Elastic/Wazuh log analysis, OAuth/OIDC.',
+      'SHAH ISTIAK SHANTO — Europass Curriculum Vitae — Software Engineer (Node.js, SQL, Python automation). Dhaka, Bangladesh | Phone: +880 1748 008483 | Email: istiak2426@gmail.com | Website: shahistiakshanto.netlify.app | DOB: 20 March 1996 | Nationality: Bangladeshi. Seeking software engineering role with visa sponsorship (Germany, Japan, South Korea, China & Europe). 5 years experience in enterprise applications, SQL reporting, Python automation, and REST API integration. Languages: Bengali (native), English (B2), German (A1 basic user). EXPERIENCE: Enterprise Application Executive at Prothom Alo (Mar 2024 – present); Junior Software Engineer at bdnews24.com (Jun 2022 – Feb 2024); IT Intern at Walton Digi-Tech Industries Ltd. (Jan 2022 – Jun 2022, Jonoshumari 2022, 400,000+ tablets). EDUCATION: B.Sc. in CSE (BUBT, 2015–2019, CGPA 2.95/4.00); HSC Bangladesh Navy College (2012–2014, GPA 4.80/5.00). SELECTED PROJECTS: Factory ERP - Indigo Denim; Editorial platform - Doinik Obhimot (https://doinikobhimot.vercel.app/); E-commerce storefront - Explore Electronics. DIGITAL SKILLS: Node.js, JavaScript, Python, C#, ASP.NET, REST APIs, SQL Server, MariaDB, SQL reporting, KPI reports, query optimization, ETL, data validation, Windows Server, Linux, enterprise application support, user access management, Git, LLM-assisted workflows, Elastic/Wazuh log analysis, OAuth/OIDC.',
     extractedSkills: shantoSkills,
   };
 
@@ -1399,7 +1399,7 @@ function buildTemplateApplicationKit(
     '',
     'SELECTED PROJECTS',
     `- Factory ERP (Indigo Denim): Unified fragmented spreadsheets into a role-based ERP covering production, raw material stock, payroll, and financial reporting.`,
-    `- Editorial Platform (Doinik Dhaboni): Streamlined daily newsroom publishing workflows with structured content entry.`,
+    `- Editorial Platform (Doinik Obhimot — https://doinikobhimot.vercel.app/): Streamlined daily newsroom publishing workflows with structured content entry.`,
     `- E-Commerce Storefront (Explore Electronics): Improved product discovery with structured filtering, validated specifications, and responsive checkout flow.`,
     '',
     'EDUCATION',
@@ -3928,7 +3928,7 @@ export function createApiApp(): express.Express {
           const prompt = `You are a precision executive career writer preparing an authentic, ready-to-upload application kit for candidate ${store.profile.fullName}.
 
 STRICT GROUNDING RULES:
-1. NEVER fabricate employers, job titles, degrees, dates, or certifications outside the Candidate Source Truth below (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd., BUBT B.Sc. CSE, Bangladesh Navy College HSC, Indigo Denim, Doinik Dhaboni, Explore Electronics).
+1. NEVER fabricate employers, job titles, degrees, dates, or certifications outside the Candidate Source Truth below (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd., BUBT B.Sc. CSE, Bangladesh Navy College HSC, Indigo Denim, Doinik Obhimot [https://doinikobhimot.vercel.app/], Explore Electronics).
 2. Write ALL outputs in crisp, natural, ATS-friendly professional English.
 3. Highlight the exact transferable strengths matching this specific role (${syntheticJob.roleCategory || 'Tech'}).
 4. Keep contact info exact:
