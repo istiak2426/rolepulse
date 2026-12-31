@@ -15,6 +15,7 @@ import type {
   ApplicationRecord,
   ApplicationStatus,
   CandidateProfile,
+  CvSource,
   EvaluatedJob,
   FollowUpChannel,
   NotificationRecord,
@@ -80,14 +81,14 @@ export default function App() {
   const loadBootstrap = useCallback(async () => {
     try {
       const res = await fetch('/api/bootstrap');
-      if (!res.ok) throw new Error('Could not load workspace.');
+      if (!res.ok) throw new Error('অ্যাপের তথ্য লোড করা যায়নি।');
       const data = await res.json();
       setProfile(data.profile);
       setJobs(data.jobs);
       setApplications(data.applications);
       setSyncMeta(data.syncMeta);
     } catch (err: any) {
-      showToast('error', err?.message || 'Failed to load workspace.');
+      showToast('error', err?.message || 'অ্যাপ লোড করতে সমস্যা হয়েছে।');
     } finally {
       setIsLoading(false);
     }
@@ -117,9 +118,9 @@ export default function App() {
       const result = await googleSignIn();
       setGoogleUser(result.user);
       setHasGmailToken(Boolean(result.accessToken));
-      showToast('success', `Gmail connected (${result.user.email}).`);
+      showToast('success', `Gmail সংযুক্ত হয়েছে (${result.user.email})।`);
     } catch (err: any) {
-      showToast('error', err?.message || 'Google sign-in failed.');
+      showToast('error', err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।');
     } finally {
       setIsSigningIn(false);
     }
@@ -129,7 +130,7 @@ export default function App() {
     await logoutGoogle();
     setGoogleUser(null);
     setHasGmailToken(false);
-    showToast('success', 'Signed out of Google.');
+    showToast('success', 'Google অ্যাকাউন্ট থেকে সাইন আউট হয়েছে।');
   };
 
   const logNotificationRecord = async (
@@ -167,7 +168,7 @@ export default function App() {
       });
 
       setPendingEmail(null);
-      showToast('success', `Email sent to ${draft.recipient}.`);
+      showToast('success', `${draft.recipient} ঠিকানায় ইমেইল পাঠানো হয়েছে।`);
     } catch (err: any) {
       await logNotificationRecord({
         trigger: draft.trigger,
@@ -178,7 +179,7 @@ export default function App() {
         errorMessage: err?.message || 'Gmail send failed',
         applicationId: draft.applicationId,
       });
-      showToast('error', err?.message || 'Could not send email via Gmail.');
+      showToast('error', err?.message || 'Gmail দিয়ে ইমেইল পাঠানো যায়নি।');
     } finally {
       setIsSendingEmail(false);
     }
@@ -187,7 +188,7 @@ export default function App() {
   const handleConfirmSendEmail = async (editedDraft: PendingEmailDraft) => {
     const token = getAccessToken();
     if (!token) {
-      showToast('error', 'Please connect Gmail first.');
+      showToast('error', 'আগে Gmail সংযুক্ত করুন।');
       return;
     }
     await dispatchDraftWithToken(editedDraft, token);
@@ -201,9 +202,39 @@ export default function App() {
       setHasGmailToken(true);
       await dispatchDraftWithToken(editedDraft, result.accessToken);
     } catch (err: any) {
-      showToast('error', err?.message || 'Google sign-in failed.');
+      showToast('error', err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।');
     } finally {
       setIsSigningIn(false);
+    }
+  };
+
+  const handleChangeEmailCvSource = async (source: CvSource, draft: PendingEmailDraft) => {
+    if (!draft.jobId && !draft.applicationId) return;
+    try {
+      const res = await fetch('/api/applications/kit', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: draft.jobId,
+          applicationId: draft.applicationId,
+          selectedCvSource: source,
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.jobs) setJobs(data.jobs);
+      if (data.applications) setApplications(data.applications);
+      setPendingEmail((curr) =>
+        curr && curr.id === draft.id ? { ...curr, selectedCvSource: source } : curr
+      );
+      showToast(
+        'success',
+        source === 'portfolio'
+          ? 'মূল পোর্টফোলিও সিভি নির্বাচিত হয়েছে।'
+          : 'তৈরিকৃত (Tailored) সিভি নির্বাচিত হয়েছে।'
+      );
+    } catch {
+      // Non-fatal
     }
   };
 
@@ -219,15 +250,15 @@ export default function App() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Sync failed.');
+      if (!res.ok) throw new Error(data.error || 'চাকরি রিফ্রেশ করা যায়নি।');
 
       setJobs(data.jobs);
       setSyncMeta(data.syncMeta);
       if (data.profile) setProfile(data.profile);
 
-      showToast('success', `Refreshed ${data.jobs.length} Bangladesh jobs.`);
+      showToast('success', `${data.jobs.length}টি বাংলাদেশের চাকরি হালনাগাদ হয়েছে।`);
     } catch (err: any) {
-      showToast('error', err?.message || 'Could not refresh jobs.');
+      showToast('error', err?.message || 'চাকরি আনতে সমস্যা হয়েছে।');
     } finally {
       setIsSyncing(false);
     }
@@ -242,7 +273,7 @@ export default function App() {
         body: JSON.stringify({ jobId, method: 'Manual', status: 'Applied' }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not move job to Follow-Up.');
+      if (!res.ok) throw new Error(data.error || 'ফলো-আপে নেওয়া যায়নি।');
 
       setApplications(data.applications);
       setJobs(data.jobs);
@@ -257,12 +288,12 @@ export default function App() {
         showToast(
           'success',
           foundContact
-            ? `Moved "${created.company}" to Follow-Up with company & contact info.`
-            : `Moved "${created.company}" to Follow-Up. Use Find HR or Google HR to add recruiter phone/email.`
+            ? `"${created.company}" কোম্পানি ও যোগাযোগের তথ্যসহ ফলো-আপে যোগ হয়েছে।`
+            : `"${created.company}" ফলো-আপে যোগ হয়েছে। নম্বর/ইমেইল পেতে "এইচআর খুঁজুন" বা "গুগল এইচআর" ব্যবহার করুন।`
         );
       }
     } catch (err: any) {
-      showToast('error', err?.message || 'Failed to mark job as applied.');
+      showToast('error', err?.message || 'আবেদন হিসেবে সংরক্ষণ করা যায়নি।');
     } finally {
       setIsApplyingJobId(null);
     }
@@ -297,12 +328,56 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'Could not add job.');
+      showToast('error', data.error || 'চাকরি যোগ করা যায়নি।');
       return;
     }
     setJobs(data.jobs);
     setSyncMeta(data.syncMeta);
-    showToast('success', `Added "${payload.title}".`);
+    showToast('success', `"${payload.title}" তালিকায় যোগ হয়েছে।`);
+  };
+
+  const handleExtractJob = async (payload: {
+    url?: string;
+    file?: File | null;
+  }): Promise<boolean> => {
+    try {
+      const formData = new FormData();
+      if (payload.url) formData.append('url', payload.url);
+      if (payload.file) formData.append('image', payload.file);
+
+      const res = await fetch('/api/jobs/extract-and-add', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('error', data.error || 'ছবি বা লিংক থেকে তথ্য বের করা যায়নি।');
+        return false;
+      }
+
+      if (data.jobs) setJobs(data.jobs);
+      if (data.syncMeta) setSyncMeta(data.syncMeta);
+
+      const extracted: EvaluatedJob | null = data.job || null;
+      if (extracted) {
+        const foundList = Array.isArray(data.extractedFields) && data.extractedFields.length > 0
+          ? ` (${data.extractedFields.join(', ')})`
+          : '';
+        showToast(
+          'success',
+          `"${extracted.company}" — ${extracted.title} এর তথ্য নেওয়া হয়েছে${foundList}। এখন সিভি বেছে নিন ও পাঠান।`
+        );
+        setPreparingTarget({
+          job: extracted,
+          applicationId: extracted.applicationId,
+          alreadyApplied: extracted.alreadyApplied,
+        });
+      }
+      return true;
+    } catch (err: any) {
+      showToast('error', err?.message || 'তথ্য বের করতে সমস্যা হয়েছে।');
+      return false;
+    }
   };
 
   const handleUpdateApplication = async (
@@ -316,12 +391,12 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'Update failed.');
+      showToast('error', data.error || 'হালনাগাদ ব্যর্থ হয়েছে।');
       return;
     }
     setApplications(data.applications);
     setJobs(data.jobs);
-    showToast('success', 'Saved.');
+    showToast('success', 'সেভ হয়েছে।');
   };
 
   const handleQuickStatusChange = async (
@@ -340,7 +415,7 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'Could not fetch company info.');
+      showToast('error', data.error || 'কোম্পানির তথ্য আনা যায়নি।');
       return;
     }
     if (data.applications) setApplications(data.applications);
@@ -354,8 +429,8 @@ export default function App() {
     showToast(
       foundAny ? 'success' : 'error',
       foundAny
-        ? 'Updated company & recruiter info.'
-        : 'No public phone/email found on the job page. Try Find HR or Google HR.'
+        ? 'কোম্পানি ও রিক্রুটারের তথ্য হালনাগাদ হয়েছে।'
+        : 'পাবলিক ফোন/ইমেইল পাওয়া যায়নি। "এইচআর খুঁজুন" বা "গুগল এইচআর" চেষ্টা করুন।'
     );
   };
 
@@ -372,12 +447,12 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'Could not log follow-up.');
+      showToast('error', data.error || 'ফলো-আপ সংরক্ষণ করা যায়নি।');
       return;
     }
     setApplications(data.applications);
     if (data.jobs) setJobs(data.jobs);
-    showToast('success', `Logged ${channel} follow-up (+${nextFollowUpDays}d).`);
+    showToast('success', `ফলো-আপ লগ হয়েছে (+${nextFollowUpDays} দিন)।`);
   };
 
   const handleSendFollowUpEmail = (app: ApplicationRecord) => {
@@ -394,8 +469,18 @@ export default function App() {
       subject: draft.subject,
       bodyText: draft.body,
       applicationId: app.id,
+      jobId: app.jobId,
       summaryLines: [`${app.recruiterName || app.company} (${app.jobTitle})`],
       isEditableCompose: true,
+      selectedCvSource:
+        app.selectedCvSource || app.preparedKit?.selectedCvSource || 'portfolio',
+      portfolioCvFilename: profile?.activeResume?.filename,
+      portfolioCvUrl: profile?.activeResume?.fileUrl,
+      generatedCvFilename: app.preparedKit?.recommendedCvFilename,
+      generatedCvText: app.preparedKit?.personalizedCvText || app.personalizedCvText,
+      coverLetterFilename: app.preparedKit?.recommendedCoverLetterFilename,
+      coverLetterText:
+        app.preparedKit?.personalizedCoverLetter || app.personalizedCoverLetter,
     });
   };
 
@@ -405,7 +490,7 @@ export default function App() {
     if (res.ok) {
       setApplications(data.applications);
       setJobs(data.jobs);
-      showToast('success', 'Removed from Follow-Up.');
+      showToast('success', 'ফলো-আপ তালিকা থেকে সরানো হয়েছে।');
     }
   };
 
@@ -417,12 +502,12 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'Could not save settings.');
+      showToast('error', data.error || 'সেটিংস সেভ করা যায়নি।');
       return;
     }
     setProfile(data.profile);
     setJobs(data.jobs);
-    showToast('success', 'Settings saved.');
+    showToast('success', 'সেটিংস সেভ হয়েছে।');
   };
 
   const handleUploadResume = async (file: File, mergeSkills: boolean) => {
@@ -436,12 +521,12 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast('error', data.error || 'Upload failed.');
+      showToast('error', data.error || 'আপলোড ব্যর্থ হয়েছে।');
       return;
     }
     setProfile(data.profile);
     setJobs(data.jobs);
-    showToast('success', `Uploaded ${data.resume.filename}.`);
+    showToast('success', `${data.resume.filename} আপলোড হয়েছে।`);
   };
 
   const counts = useMemo(() => {
@@ -463,7 +548,7 @@ export default function App() {
   if (!profile) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
-        Loading Bangladesh jobs...
+        বাংলাদেশের চাকরি লোড হচ্ছে...
       </div>
     );
   }
@@ -508,6 +593,7 @@ export default function App() {
                   })
                 }
                 onGoToFollowUp={handleGoToFollowUp}
+                onExtractJob={handleExtractJob}
                 onImportJob={handleImportJob}
               />
             )}
@@ -598,6 +684,7 @@ export default function App() {
         job={preparingTarget?.job || null}
         applicationId={preparingTarget?.applicationId}
         alreadyApplied={preparingTarget?.alreadyApplied}
+        portfolioResume={profile.activeResume}
         onClose={() => setPreparingTarget(null)}
         onJobUpdated={(updatedJob) => {
           setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
@@ -605,14 +692,19 @@ export default function App() {
             curr && curr.job.id === updatedJob.id ? { ...curr, job: updatedJob } : curr
           );
           if (updatedJob.preparedKit) {
+            const chosenSrc = updatedJob.preparedKit.selectedCvSource || 'portfolio';
+            const chosenFilename =
+              chosenSrc === 'generated'
+                ? updatedJob.preparedKit.recommendedCvFilename
+                : profile.activeResume?.filename || updatedJob.preparedKit.recommendedCvFilename;
             setApplications((prev) =>
               prev.map((a) =>
                 a.jobId === updatedJob.id
                   ? {
                       ...a,
                       preparedKit: updatedJob.preparedKit,
-                      resumeFilename:
-                        updatedJob.preparedKit?.recommendedCvFilename || a.resumeFilename,
+                      selectedCvSource: chosenSrc,
+                      resumeFilename: chosenFilename,
                     }
                   : a
               )
@@ -620,7 +712,20 @@ export default function App() {
           }
         }}
         onMarkApplied={handleApplySingle}
-        onOpenEmailComposer={({ to, subject, body, jobTitle, company, applicationId }) => {
+        onOpenEmailComposer={({
+          to,
+          subject,
+          body,
+          jobTitle,
+          company,
+          applicationId,
+          jobId,
+          selectedCvSource,
+          generatedCvFilename,
+          generatedCvText,
+          coverLetterFilename,
+          coverLetterText,
+        }) => {
           setPendingEmail({
             id: `prep_email_${Date.now()}`,
             trigger: 'Follow-Up Sent',
@@ -628,8 +733,16 @@ export default function App() {
             subject,
             bodyText: body,
             applicationId,
+            jobId,
             summaryLines: [`${company} (${jobTitle})`],
             isEditableCompose: true,
+            selectedCvSource,
+            portfolioCvFilename: profile.activeResume?.filename,
+            portfolioCvUrl: profile.activeResume?.fileUrl,
+            generatedCvFilename,
+            generatedCvText,
+            coverLetterFilename,
+            coverLetterText,
           });
         }}
       />
@@ -640,6 +753,7 @@ export default function App() {
         hasGmailToken={hasGmailToken}
         onConfirmSend={handleConfirmSendEmail}
         onConnectAndSend={handleConnectAndSendEmail}
+        onChangeCvSource={handleChangeEmailCvSource}
         onCancel={() => setPendingEmail(null)}
       />
 
@@ -661,7 +775,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setToast(null)}
-            aria-label="Close alert"
+            aria-label="বার্তা বন্ধ করুন"
             className="text-slate-400 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />

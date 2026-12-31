@@ -56,22 +56,30 @@ interface OverviewPipelineViewProps {
 type FilterMode = 'All' | 'Due' | 'Applied' | 'Screening' | 'Interview' | 'Offer' | 'Rejected';
 
 const FILTER_TABS: Array<{ id: FilterMode; label: string }> = [
-  { id: 'All', label: 'All' },
-  { id: 'Due', label: 'Due Today' },
-  { id: 'Applied', label: 'Applied' },
-  { id: 'Screening', label: 'Replied' },
-  { id: 'Interview', label: 'Interview' },
-  { id: 'Offer', label: 'Offer' },
-  { id: 'Rejected', label: 'Rejected' },
+  { id: 'All', label: 'সব' },
+  { id: 'Due', label: 'আজকের ফলো-আপ' },
+  { id: 'Applied', label: 'আবেদনকৃত' },
+  { id: 'Screening', label: 'রিপ্লাই পেয়েছি' },
+  { id: 'Interview', label: 'ইন্টারভিউ' },
+  { id: 'Offer', label: 'অফার' },
+  { id: 'Rejected', label: 'বাতিল' },
 ];
 
 const STATUS_OPTIONS: Array<{ value: ApplicationStatus; label: string }> = [
-  { value: 'Applied', label: 'Applied' },
-  { value: 'Screening', label: 'Replied' },
-  { value: 'Interview', label: 'Interview' },
-  { value: 'Offer', label: 'Offer' },
-  { value: 'Rejected', label: 'Rejected' },
+  { value: 'Applied', label: 'আবেদনকৃত' },
+  { value: 'Screening', label: 'রিপ্লাই পেয়েছি' },
+  { value: 'Interview', label: 'ইন্টারভিউ' },
+  { value: 'Offer', label: 'অফার' },
+  { value: 'Rejected', label: 'বাতিল' },
 ];
+
+const CHANNEL_LABEL_BN: Record<FollowUpChannel, string> = {
+  Phone: 'কল',
+  WhatsApp: 'হোয়াটসঅ্যাপ',
+  Email: 'ইমেইল',
+  LinkedIn: 'লিংকডইন',
+  Portal: 'পোর্টাল',
+};
 
 function isFollowUpDue(app: ApplicationRecord): boolean {
   if (!app.nextFollowUpAt || app.followUpCompleted) return false;
@@ -90,15 +98,15 @@ function isOverdue(app: ApplicationRecord): boolean {
 }
 
 function formatShortDate(iso?: string | null): string {
-  if (!iso) return 'Not scheduled';
-  return new Date(iso).toLocaleDateString('en-US', {
+  if (!iso) return 'নির্ধারিত নয়';
+  return new Date(iso).toLocaleDateString('bn-BD', {
     month: 'short',
     day: 'numeric',
   });
 }
 
 function formatShortDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
+  return new Date(iso).toLocaleString('bn-BD', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -116,7 +124,7 @@ function formatSimpleSalary(
   const fmt = (n: number) => `${sym}${n.toLocaleString('en-US')}`;
   if (min && max && min !== max) return `${fmt(min)}–${fmt(max)}`;
   if (min) return `${fmt(min)}+`;
-  return `Up to ${fmt(max!)}`;
+  return `সর্বোচ্চ ${fmt(max!)}`;
 }
 
 interface ChasingCardProps {
@@ -207,6 +215,8 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
   const overdue = isOverdue(app);
   const salaryStr = formatSimpleSalary(app.salaryMin, app.salaryMax, app.salaryCurrency);
   const logs = app.followUpLogs || [];
+  const chosenCvSource =
+    app.selectedCvSource || app.preparedKit?.selectedCvSource || 'portfolio';
 
   const handleSaveContact = async () => {
     setIsSaving(true);
@@ -236,8 +246,9 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
   const handleQuickLog = async (channel: FollowUpChannel, nextDays = 2) => {
     setIsLogging(true);
     try {
+      const label = CHANNEL_LABEL_BN[channel] || channel;
       const note =
-        noteInput.trim() || `${channel} follow-up with ${app.recruiterName || app.company}`;
+        noteInput.trim() || `${label} ফলো-আপ করা হয়েছে — ${app.recruiterName || app.company}`;
       await onLogFollowUp(app.id, channel, note, nextDays);
       setNoteInput('');
     } finally {
@@ -287,24 +298,35 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
             </h3>
             {app.roleCategory === 'Sales & Marketing' && (
               <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                Sales / Marketing / BD
+                সেলস / মার্কেটিং / বিডি
               </span>
             )}
             <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
-              Touch #{app.followUpCount || 0}
+              যোগাযোগ #{app.followUpCount || 0}
+            </span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                chosenCvSource === 'generated'
+                  ? 'border border-slate-200 bg-slate-50 text-slate-700'
+                  : 'border border-blue-200 bg-blue-50 text-blue-800'
+              }`}
+            >
+              {chosenCvSource === 'generated'
+                ? 'তৈরিকৃত সিভি'
+                : 'পোর্টফোলিও সিভি (মূল)'}
             </span>
             {overdue ? (
               <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
-                Overdue ({formatShortDate(app.nextFollowUpAt)})
+                সময় পার হয়েছে ({formatShortDate(app.nextFollowUpAt)})
               </span>
             ) : due ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                Follow-up due today
+                আজ ফলো-আপ বাকি
               </span>
             ) : app.nextFollowUpAt && !app.followUpCompleted ? (
-              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
                 <CalendarClock className="h-3 w-3" />
-                Next: {formatShortDate(app.nextFollowUpAt)}
+                পরবর্তী: {formatShortDate(app.nextFollowUpAt)}
               </span>
             ) : null}
           </div>
@@ -343,7 +365,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           <select
-            aria-label="Application stage"
+            aria-label="আবেদনের অবস্থা"
             value={app.status}
             onChange={(e) => onQuickStatusChange(app, e.target.value as ApplicationStatus)}
             className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none cursor-pointer"
@@ -362,22 +384,22 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 onClick={() => onDeleteApplication(app.id)}
                 className="rounded bg-red-600 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-red-700 cursor-pointer"
               >
-                Delete
+                মুছুন
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
                 className="rounded border border-slate-200 px-2 py-1.5 text-[11px] text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
-                Cancel
+                বাতিল
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
-              aria-label="Remove application"
-              title="Remove"
+              aria-label="তালিকা থেকে সরান"
+              title="সরান"
               className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
             >
               <Trash2 className="h-4 w-4" />
@@ -389,8 +411,8 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
       {/* Company & Recruiter Info Box */}
       <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            Company & Recruiter Info
+          <span className="text-[11px] font-semibold text-slate-600">
+            কোম্পানি ও রিক্রুটারের তথ্য
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -404,7 +426,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               ) : (
                 <RefreshCw className="h-3 w-3" />
               )}
-              <span>{isEnriching ? 'Fetching...' : 'Fetch Info'}</span>
+              <span>{isEnriching ? 'খোঁজা হচ্ছে...' : 'তথ্য আনুন'}</span>
             </button>
 
             {!isEditing ? (
@@ -414,7 +436,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <Pencil className="h-3 w-3" />
-                <span>Edit Info</span>
+                <span>তথ্য এডিট</span>
               </button>
             ) : (
               <div className="flex items-center gap-1.5">
@@ -425,11 +447,12 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                   className="inline-flex items-center gap-1 rounded bg-blue-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
                 >
                   <Save className="h-3 w-3" />
-                  <span>{isSaving ? 'Saving...' : 'Save'}</span>
+                  <span>{isSaving ? 'সেভ হচ্ছে...' : 'সেভ'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
+                  aria-label="বাতিল"
                   className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
                   <X className="h-3 w-3" />
@@ -445,35 +468,35 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               type="text"
               value={recruiterName}
               onChange={(e) => setRecruiterName(e.target.value)}
-              placeholder="Recruiter / HR Name"
+              placeholder="রিক্রুটার / এইচআর-এর নাম"
               className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="email"
               value={recruiterEmail}
               onChange={(e) => setRecruiterEmail(e.target.value)}
-              placeholder="Personal / HR Email"
+              placeholder="ব্যক্তিগত / এইচআর ইমেইল"
               className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="text"
               value={recruiterPhone}
               onChange={(e) => setRecruiterPhone(e.target.value)}
-              placeholder="Phone / WhatsApp (+8801...)"
+              placeholder="ফোন / হোয়াটসঅ্যাপ (+8801...)"
               className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="text"
               value={companyWebsite}
               onChange={(e) => setCompanyWebsite(e.target.value)}
-              placeholder="Company Website (https://...)"
+              placeholder="কোম্পানির ওয়েবসাইট (https://...)"
               className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="text"
               value={companyAddress}
               onChange={(e) => setCompanyAddress(e.target.value)}
-              placeholder="Company Office Address"
+              placeholder="অফিসের ঠিকানা"
               className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:col-span-2 lg:col-span-2"
             />
           </div>
@@ -485,7 +508,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 {app.recruiterName ? (
                   <strong className="font-medium text-slate-900">{app.recruiterName}</strong>
                 ) : (
-                  <span className="text-slate-400">Recruiter name not added</span>
+                  <span className="text-slate-400">রিক্রুটারের নাম যোগ করা হয়নি</span>
                 )}
               </span>
             </div>
@@ -496,7 +519,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 {app.recruiterEmail ? (
                   <span className="text-blue-700">{app.recruiterEmail}</span>
                 ) : (
-                  <span className="font-sans text-slate-400">Email not found yet</span>
+                  <span className="font-sans text-slate-400">ইমেইল পাওয়া যায়নি</span>
                 )}
               </span>
             </div>
@@ -507,7 +530,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 {app.recruiterPhone ? (
                   <span className="text-emerald-700">{app.recruiterPhone}</span>
                 ) : (
-                  <span className="font-sans text-slate-400">Phone not found yet</span>
+                  <span className="font-sans text-slate-400">ফোন নম্বর পাওয়া যায়নি</span>
                 )}
               </span>
             </div>
@@ -524,15 +547,13 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                   {formatCleanDomain(websiteHref)}
                 </a>
               ) : (
-                <span className="text-slate-400">Website not found</span>
+                <span className="text-slate-400">ওয়েবসাইট পাওয়া যায়নি</span>
               )}
             </div>
 
             <div className="flex items-center gap-2 text-slate-700 sm:col-span-2 lg:col-span-2">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="truncate">
-                {app.companyAddress || app.location}
-              </span>
+              <span className="truncate">{app.companyAddress || app.location}</span>
             </div>
           </div>
         )}
@@ -552,7 +573,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5 text-blue-700" />
-          <span>CV &amp; Scripts</span>
+          <span>সিভি বেছে নিন / এডিট ও স্ক্রিপ্ট</span>
         </button>
 
         <button
@@ -561,7 +582,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 cursor-pointer"
         >
           <Mail className="h-3.5 w-3.5" />
-          <span>Email (Gmail)</span>
+          <span>ইমেইল (Gmail)</span>
         </button>
 
         {phoneClean ? (
@@ -570,7 +591,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
             className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
           >
             <Phone className="h-3.5 w-3.5" />
-            <span>Call</span>
+            <span>কল করুন</span>
           </a>
         ) : (
           <button
@@ -579,7 +600,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
             className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
           >
             <Phone className="h-3.5 w-3.5" />
-            <span>+ Add Phone</span>
+            <span>+ ফোন নম্বর যোগ</span>
           </button>
         )}
 
@@ -590,7 +611,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
         >
           <MessageSquare className="h-3.5 w-3.5" />
-          <span>{phoneClean ? 'WhatsApp' : 'Send to WhatsApp'}</span>
+          <span>{phoneClean ? 'হোয়াটসঅ্যাপ' : 'হোয়াটসঅ্যাপে পাঠান'}</span>
         </a>
 
         <a
@@ -600,7 +621,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <Linkedin className="h-3.5 w-3.5 text-blue-700" />
-          <span>Company LinkedIn</span>
+          <span>কোম্পানি লিংকডইন</span>
         </a>
 
         <a
@@ -610,7 +631,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <User className="h-3.5 w-3.5 text-blue-700" />
-          <span>Find HR</span>
+          <span>এইচআর খুঁজুন</span>
         </a>
 
         <a
@@ -620,7 +641,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <Search className="h-3.5 w-3.5 text-slate-500" />
-          <span>Google HR</span>
+          <span>গুগল এইচআর</span>
         </a>
       </div>
 
@@ -631,7 +652,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
             type="text"
             value={noteInput}
             onChange={(e) => setNoteInput(e.target.value)}
-            placeholder="Quick note (e.g., Called HR, asked to call back Tuesday)..."
+            placeholder="দ্রুত নোট লিখুন (যেমন: এইচআর-কে কল করেছি, মঙ্গলবার আবার কথা বলতে বলেছেন)..."
             className="flex-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
           />
 
@@ -642,7 +663,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               onClick={() => handleQuickLog('Phone', 2)}
               className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
             >
-              Called
+              কল করেছি
             </button>
             <button
               type="button"
@@ -650,7 +671,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               onClick={() => handleQuickLog('WhatsApp', 2)}
               className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
             >
-              WhatsApp&apos;d
+              হোয়াটসঅ্যাপ
             </button>
             <button
               type="button"
@@ -658,7 +679,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               onClick={() => handleQuickLog('Email', 2)}
               className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
             >
-              Emailed
+              ইমেইল
             </button>
             <button
               type="button"
@@ -666,7 +687,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               onClick={() => handleQuickLog('LinkedIn', 2)}
               className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
             >
-              LinkedIn Msg
+              লিংকডইন মেসেজ
             </button>
 
             <span className="mx-0.5 text-slate-200">|</span>
@@ -676,14 +697,14 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               onClick={() => handleSnooze(2)}
               className="rounded px-2 py-1.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
             >
-              +2d
+              +২ দিন
             </button>
             <button
               type="button"
               onClick={() => handleSnooze(3)}
               className="rounded px-2 py-1.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
             >
-              +3d
+              +৩ দিন
             </button>
             {!app.followUpCompleted && (
               <button
@@ -692,7 +713,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 className="inline-flex items-center gap-0.5 rounded px-2 py-1.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 cursor-pointer"
               >
                 <Check className="h-3 w-3" />
-                <span>Done</span>
+                <span>সম্পন্ন</span>
               </button>
             )}
           </div>
@@ -706,11 +727,11 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
                 key={entry.id}
                 className="flex flex-wrap items-baseline gap-2 text-[11px] text-slate-600"
               >
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="text-[10px] text-slate-400">
                   {formatShortDateTime(entry.timestamp)}
                 </span>
                 <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
-                  {entry.channel}
+                  {CHANNEL_LABEL_BN[entry.channel] || entry.channel}
                 </span>
                 <span className="text-slate-700">{entry.note}</span>
               </div>
@@ -812,7 +833,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
       {/* Compact 4-Stat Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Applied</div>
+          <div className="text-[11px] font-medium text-slate-500">মোট আবেদন</div>
           <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {metrics.applied}
           </div>
@@ -822,7 +843,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
           onClick={() => setFilterMode('Due')}
           className="rounded-lg border border-slate-200 bg-white px-4 py-3.5 text-left hover:border-amber-300 transition-colors cursor-pointer"
         >
-          <div className="text-[11px] font-medium text-slate-500">Follow-Up Due</div>
+          <div className="text-[11px] font-medium text-slate-500">ফলো-আপ বাকি</div>
           <div
             className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
               metrics.dueCount > 0 ? 'text-amber-700' : 'text-slate-900'
@@ -832,13 +853,13 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
           </div>
         </button>
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">With Email / Phone</div>
+          <div className="text-[11px] font-medium text-slate-500">ইমেইল / ফোন আছে</div>
           <div className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
             {metrics.withContact}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Total Touches</div>
+          <div className="text-[11px] font-medium text-slate-500">মোট যোগাযোগ</div>
           <div className="mt-1 font-mono text-2xl font-semibold text-blue-700 tabular-nums">
             {metrics.totalTouches}
           </div>
@@ -881,7 +902,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search company, recruiter, phone..."
+            placeholder="কোম্পানি, রিক্রুটার, ফোন খুঁজুন..."
             className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
           />
         </div>
@@ -892,18 +913,19 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
         <div className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-white px-6 py-16 text-center">
           <Briefcase className="h-8 w-8 text-slate-300" />
           <h3 className="mt-3 text-sm font-semibold text-slate-900">
-            No follow-ups here yet
+            এখানে এখনো কোনো ফলো-আপ নেই
           </h3>
           <p className="mt-1 max-w-md text-xs text-slate-500">
-            Open any job in Bangladesh Jobs and click <strong>Applied</strong> — it will pull the
-            company and recruiter contact info and drop straight here so you can follow up.
+            <strong>চাকরি</strong> পেজ থেকে যেকোনো চাকরিতে <strong>প্রস্তুতি ও আবেদন</strong> খুলে{' '}
+            <strong>আবেদন করেছি — ফলো-আপে নিন</strong> চাপলে কোম্পানি ও রিক্রুটারের তথ্যসহ এখানে চলে
+            আসবে।
           </p>
           <button
             type="button"
             onClick={onNavigateToJobs}
             className="mt-4 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 cursor-pointer"
           >
-            Browse Bangladesh Jobs
+            বাংলাদেশের চাকরি দেখুন
           </button>
         </div>
       ) : (

@@ -52,20 +52,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }> = [
     {
       id: 'jobs',
-      label: 'Jobs',
+      label: 'চাকরি',
       icon: Briefcase,
       count: counts.totalJobs,
     },
     {
       id: 'overview',
-      label: 'Follow-Up',
+      label: 'ফলো-আপ',
       icon: PhoneCall,
       count: counts.applications,
       alertCount: counts.followUpsDue,
     },
     {
       id: 'profile',
-      label: 'Settings',
+      label: 'সেটিংস',
       icon: Settings,
     },
   ];
@@ -85,19 +85,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="font-display text-lg font-bold tracking-tight text-slate-900">
               RolePulse
             </span>
-            <p className="text-[11px] text-slate-500">Bangladesh Job & Recruiter Tracker</p>
+            <p className="text-[11px] text-slate-500">চাকরি ও রিক্রুটার ফলো-আপ</p>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            aria-label="Close navigation"
+            aria-label="মেনু বন্ধ করুন"
             className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="space-y-1 px-3 py-4" aria-label="Main navigation">
+        <nav className="space-y-1 px-3 py-4" aria-label="প্রধান মেনু">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -125,8 +125,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
                 <span className="flex items-center gap-1.5">
                   {typeof item.alertCount === 'number' && item.alertCount > 0 && (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 tabular-nums">
-                      {item.alertCount} due
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 tabular-nums">
+                      {item.alertCount} বাকি
                     </span>
                   )}
                   {typeof item.count === 'number' && (
@@ -147,7 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {profile.activeResume && (
           <div className="mx-3 mt-1 border-t border-slate-100 px-2 pt-4">
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
-              <span>Active CV</span>
+              <span>মূল পোর্টফোলিও সিভি</span>
               {profile.activeResume.fileUrl && (
                 <a
                   href={profile.activeResume.fileUrl}
@@ -155,14 +155,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   rel="noreferrer"
                   className="text-blue-700 hover:underline"
                 >
-                  Open PDF
+                  পিডিএফ খুলুন
                 </a>
               )}
             </div>
             <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-700">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="truncate">{profile.activeResume.filename}</span>
+              <FileText className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+              <span className="truncate" title={profile.activeResume.filename}>
+                {profile.activeResume.filename}
+              </span>
             </div>
+            <p className="mt-1 text-[10px] text-slate-400">
+              ডিফল্ট অগ্রাধিকার হিসেবে সেট করা আছে
+            </p>
           </div>
         )}
       </div>
@@ -193,21 +198,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-emerald-700">Gmail connected</span>
+              <span className="font-medium text-emerald-700">Gmail সংযুক্ত</span>
               <button
                 type="button"
                 onClick={onGoogleSignOut}
                 className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
               >
                 <LogOut className="h-3 w-3" />
-                <span>Sign out</span>
+                <span>সাইন আউট</span>
               </button>
             </div>
           </div>
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-slate-600 leading-relaxed">
-              Connect Gmail to email recruiters directly from Follow-Up cards.
+              ফলো-আপ কার্ড থেকে সরাসরি রিক্রুটারকে ইমেইল পাঠাতে Gmail সংযুক্ত করুন।
             </p>
             <button
               type="button"
@@ -244,7 +249,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                 </div>
                 <span className="gsi-material-button-contents">
-                  {isSigningIn ? 'Connecting...' : 'Connect Gmail'}
+                  {isSigningIn ? 'সংযুক্ত হচ্ছে...' : 'Gmail সংযুক্ত করুন'}
                 </span>
               </div>
             </button>

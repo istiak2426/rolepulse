@@ -51,9 +51,9 @@ export function getWebOnlyHref(url: string): string {
 
 export function getOpenInBrowserLabel(url: string): string {
   if (isAndroidBrowser() && isAppHijackDomain(url)) {
-    return 'Open in Chrome (Web)';
+    return 'ক্রোমে খুলুন (ওয়েব)';
   }
-  return 'Open Web Link';
+  return 'ওয়েব লিংক খুলুন';
 }
 
 /**

@@ -3,7 +3,6 @@ import {
   Search,
   ExternalLink,
   CheckCircle2,
-  Plus,
   X,
   Phone,
   Mail,
@@ -13,6 +12,8 @@ import {
   Copy,
   Check,
   Sparkles,
+  ImagePlus,
+  Link2,
 } from 'lucide-react';
 import type { EvaluatedJob, RoleCategory, SyncMeta } from '../types';
 
@@ -23,6 +24,7 @@ interface JobFeedViewProps {
   isApplyingJobId: string | null;
   onPrepareJob: (job: EvaluatedJob) => void;
   onGoToFollowUp: (applicationId: string) => void;
+  onExtractJob: (payload: { url?: string; file?: File | null }) => Promise<boolean>;
   onImportJob: (payload: {
     applyUrl: string;
     title: string;
@@ -45,12 +47,12 @@ function formatSimpleSalary(
   max: number | null,
   currency: string = 'BDT'
 ): string {
-  if (!min && !max) return 'Negotiable / Not listed';
+  if (!min && !max) return 'আলোচনা সাপেক্ষে / উল্লেখ নেই';
   const sym = currency === 'BDT' ? '৳' : currency === 'USD' ? '$' : `${currency} `;
   const fmt = (n: number) => `${sym}${n.toLocaleString('en-US')}`;
-  if (min && max && min !== max) return `${fmt(min)}–${fmt(max)}${currency === 'BDT' ? '/mo' : ''}`;
-  if (min) return `${fmt(min)}+${currency === 'BDT' ? '/mo' : ''}`;
-  return `Up to ${fmt(max!)}${currency === 'BDT' ? '/mo' : ''}`;
+  if (min && max && min !== max) return `${fmt(min)}–${fmt(max)}${currency === 'BDT' ? '/মাস' : ''}`;
+  if (min) return `${fmt(min)}+${currency === 'BDT' ? '/মাস' : ''}`;
+  return `সর্বোচ্চ ${fmt(max!)}${currency === 'BDT' ? '/মাস' : ''}`;
 }
 
 export const JobFeedView: React.FC<JobFeedViewProps> = ({
@@ -60,12 +62,20 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
   isApplyingJobId,
   onPrepareJob,
   onGoToFollowUp,
+  onExtractJob,
   onImportJob,
 }) => {
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('ALL');
   const [searchText, setSearchText] = useState('');
   const [showAddLink, setShowAddLink] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Quick Extract Bar state (image upload / paste / drag-drop + URL)
+  const [captureUrl, setCaptureUrl] = useState('');
+  const [captureFile, setCaptureFile] = useState<File | null>(null);
+  const [capturePreview, setCapturePreview] = useState<string | null>(null);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const [importUrl, setImportUrl] = useState('');
   const [importTitle, setImportTitle] = useState('');
@@ -74,6 +84,37 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
   const [importRecruiterEmail, setImportRecruiterEmail] = useState('');
   const [importRecruiterPhone, setImportRecruiterPhone] = useState('');
   const [isImporting, setIsImporting] = useState(false);
+
+  const attachCaptureFile = (file: File | null) => {
+    if (capturePreview) {
+      URL.revokeObjectURL(capturePreview);
+    }
+    if (file && file.type.startsWith('image/')) {
+      setCaptureFile(file);
+      setCapturePreview(URL.createObjectURL(file));
+    } else {
+      setCaptureFile(null);
+      setCapturePreview(null);
+    }
+  };
+
+  const handleExtractSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!captureUrl.trim() && !captureFile) return;
+    setIsExtracting(true);
+    try {
+      const ok = await onExtractJob({
+        url: captureUrl.trim() || undefined,
+        file: captureFile,
+      });
+      if (ok) {
+        setCaptureUrl('');
+        attachCaptureFile(null);
+      }
+    } finally {
+      setIsExtracting(false);
+    }
+  };
 
   const counts = useMemo(() => {
     const sales = jobs.filter((j) => (j.roleCategory || 'Tech') === 'Sales & Marketing').length;
@@ -99,7 +140,6 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
         );
       })
       .sort((a, b) => {
-        // Keep Bangladesh jobs first, then Sales & Marketing first, then newest
         const aBd = (a.region || 'Bangladesh') === 'Bangladesh' ? 0 : 1;
         const bBd = (b.region || 'Bangladesh') === 'Bangladesh' ? 0 : 1;
         if (aBd !== bBd) return aBd - bBd;
@@ -141,7 +181,132 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Simple Top Bar: Category Tabs + Search + Add Link */}
+      {/* Quick Capture Bar: Upload Circular Screenshot / Paste Image or Insert Job Link */}
+      <form
+        onSubmit={handleExtractSubmit}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragOver(true);
+        }}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragOver(false);
+          const dropped = e.dataTransfer.files?.[0];
+          if (dropped && dropped.type.startsWith('image/')) {
+            attachCaptureFile(dropped);
+          }
+        }}
+        onPaste={(e) => {
+          const items = Array.from(e.clipboardData?.items || []);
+          const imgItem = items.find((it) => it.type.startsWith('image/'));
+          if (imgItem) {
+            const pastedFile = imgItem.getAsFile();
+            if (pastedFile) {
+              attachCaptureFile(pastedFile);
+            }
+          }
+        }}
+        className={`rounded-lg border bg-white p-4 space-y-2.5 transition-colors ${
+          isDragOver ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-100' : 'border-blue-200'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-sm font-semibold text-slate-900">
+              ছবি আপলোড করুন অথবা চাকরির লিংক দিন
+            </h2>
+            <p className="mt-0.5 text-[11px] text-slate-600">
+              ফেসবুক/হোয়াটসঅ্যাপ সার্কুলারের ছবি আপলোড (বা পেস্ট) করুন অথবা যেকোনো চাকরির লিংক দিন — প্রয়োজনীয় তথ্য বের করে সরাসরি সিভি পাঠানো ও ফলো-আপ ধাপে নিয়ে যাবে।
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAddLink((v) => !v)}
+            className="text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+          >
+            {showAddLink ? 'ম্যানুয়াল ফর্ম বন্ধ করুন' : 'ম্যানুয়ালি লিখুন'}
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={captureUrl}
+              onChange={(e) => setCaptureUrl(e.target.value)}
+              placeholder="যেকোনো চাকরির লিংক পেস্ট করুন (যেমন: https://bdjobs.com/...)"
+              disabled={isExtracting}
+              className="w-full rounded-md border border-slate-200 bg-slate-50/60 py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none disabled:opacity-60"
+            />
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0">
+            <ImagePlus className="h-3.5 w-3.5 text-blue-700" />
+            <span>{captureFile ? 'ছবি বদলান' : 'ছবি আপলোড'}</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              disabled={isExtracting}
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                attachCaptureFile(file);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={isExtracting || (!captureUrl.trim() && !captureFile)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {isExtracting ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>তথ্য সংগ্রহ হচ্ছে...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>তথ্য বের করে শুরু করুন</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {captureFile && capturePreview && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50/50 px-2.5 py-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={capturePreview}
+                alt="আপলোড করা সার্কুলারের প্রিভিউ"
+                className="h-10 w-10 rounded border border-slate-200 object-cover shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-slate-900">
+                  {captureFile.name}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {(captureFile.size / 1024).toFixed(0)} KB · প্রস্তুত, এখন ডান পাশের বাটনে চাপ দিন
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => attachCaptureFile(null)}
+              aria-label="ছবি সরান"
+              className="rounded p-1 text-slate-400 hover:bg-white hover:text-slate-700 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </form>
+
+      {/* Top Bar: Category Tabs + Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
           <button
@@ -153,7 +318,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            All <span className="ml-1 font-mono text-[11px] text-slate-400">{counts.all}</span>
+            সব <span className="ml-1 font-mono text-[11px] text-slate-400">{counts.all}</span>
           </button>
           <button
             type="button"
@@ -164,7 +329,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Sales & Marketing{' '}
+            সেলস ও মার্কেটিং{' '}
             <span className="ml-1 font-mono text-[11px] text-slate-400">{counts.sales}</span>
           </button>
           <button
@@ -176,34 +341,24 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            IT / Networking / Software{' '}
+            আইটি / নেটওয়ার্কিং / সফটওয়্যার{' '}
             <span className="ml-1 font-mono text-[11px] text-slate-400">{counts.tech}</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search title, company..."
-              className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAddLink((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add Job Link</span>
-          </button>
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="পদের নাম, কোম্পানি খুঁজুন..."
+            className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+          />
         </div>
       </div>
 
-      {/* Compact Add Job Link Form */}
+      {/* Add Job Link Form */}
       {showAddLink && (
         <form
           onSubmit={handleImportSubmit}
@@ -211,11 +366,12 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
         >
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold text-slate-900">
-              Add a Bangladesh job link manually
+              বাংলাদেশের নতুন চাকরির লিংক নিজে যোগ করুন
             </h2>
             <button
               type="button"
               onClick={() => setShowAddLink(false)}
+              aria-label="বন্ধ করুন"
               className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -227,7 +383,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
               required
               value={importUrl}
               onChange={(e) => setImportUrl(e.target.value)}
-              placeholder="Job URL (https://...)"
+              placeholder="চাকরির ওয়েব লিংক (https://...)"
               className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
@@ -235,7 +391,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
               required
               value={importTitle}
               onChange={(e) => setImportTitle(e.target.value)}
-              placeholder="Job Title *"
+              placeholder="পদের নাম *"
               className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
@@ -243,28 +399,28 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
               required
               value={importCompany}
               onChange={(e) => setImportCompany(e.target.value)}
-              placeholder="Company Name *"
+              placeholder="কোম্পানির নাম *"
               className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="text"
               value={importLocation}
               onChange={(e) => setImportLocation(e.target.value)}
-              placeholder="Location (Dhaka, Bangladesh)"
+              placeholder="লোকেশন (Dhaka, Bangladesh)"
               className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="email"
               value={importRecruiterEmail}
               onChange={(e) => setImportRecruiterEmail(e.target.value)}
-              placeholder="Recruiter Email (optional)"
+              placeholder="রিক্রুটার ইমেইল (ঐচ্ছিক)"
               className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
             <input
               type="text"
               value={importRecruiterPhone}
               onChange={(e) => setImportRecruiterPhone(e.target.value)}
-              placeholder="Recruiter Phone (optional)"
+              placeholder="রিক্রুটার ফোন (ঐচ্ছিক)"
               className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
@@ -274,29 +430,29 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
               onClick={() => setShowAddLink(false)}
               className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              বাতিল
             </button>
             <button
               type="submit"
               disabled={isImporting}
               className="rounded-md bg-blue-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
             >
-              {isImporting ? 'Saving...' : 'Add Job'}
+              {isImporting ? 'সেভ হচ্ছে...' : 'চাকরি যোগ করুন'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Subtle helper line */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
+      {/* Bangla instruction line */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 px-0.5">
         <span>
-          Click <strong className="font-semibold text-slate-700">Prepare &amp; Apply</strong> to
-          read the full circular, recreate your tailored CV PDF, cover letter, and exact scripts —
-          then move it to <strong className="font-semibold text-slate-700">Follow-Up</strong>.
+          যেকোনো চাকরিতে <strong className="font-semibold text-slate-800">প্রস্তুতি ও আবেদন</strong>{' '}
+          বাটনে ক্লিক করুন — আগে ঠিক করুন কোন সিভি যাবে (আপনার মূল পোর্টফোলিও সিভি অগ্রাধিকার পাবে),
+          চাইলে তৈরিকৃত সিভি ও কভার লেটার এডিট করুন, তারপর <strong className="font-semibold text-slate-800">ফলো-আপ</strong>-এ নিয়ে যান।
         </span>
         {syncMeta.lastSyncedAt && (
-          <span className="font-mono">
-            {filteredJobs.length} showing · {jobs.length} BD jobs
+          <span className="font-mono text-slate-500">
+            দেখানো হচ্ছে {filteredJobs.length} / মোট {jobs.length}টি চাকরি
           </span>
         )}
       </div>
@@ -306,15 +462,15 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
         <div className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-white py-16 text-center">
           <Loader2 className="h-6 w-6 animate-spin text-blue-700" />
           <p className="mt-3 text-xs font-medium text-slate-700">
-            Fetching Bangladesh Sales, Marketing, BD & IT jobs...
+            বাংলাদেশের সেলস, মার্কেটিং, বিজনেস ডেভেলপমেন্ট ও আইটি চাকরি লোড হচ্ছে...
           </p>
         </div>
       ) : filteredJobs.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-white px-6 py-14 text-center">
           <Building2 className="h-7 w-7 text-slate-300" />
-          <h3 className="mt-3 text-sm font-semibold text-slate-900">No jobs found</h3>
+          <h3 className="mt-3 text-sm font-semibold text-slate-900">কোনো চাকরি পাওয়া যায়নি</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Try clearing your search or click Refresh BD Jobs above.
+            সার্চ খালি করুন অথবা উপরে <strong>নতুন চাকরি আনুন</strong> বাটনে ক্লিক করুন।
           </p>
         </div>
       ) : (
@@ -340,7 +496,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                           : 'bg-slate-100 text-slate-600 border border-slate-200'
                       }`}
                     >
-                      {isSales ? 'Sales / Marketing / BD' : 'IT / Network / Software'}
+                      {isSales ? 'সেলস / মার্কেটিং / বিডি' : 'আইটি / নেটওয়ার্কিং / সফটওয়্যার'}
                     </span>
                   </div>
 
@@ -349,7 +505,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     <span className="text-slate-300">·</span>
                     <span>{job.location}</span>
                     <span className="text-slate-300">·</span>
-                    <span className="font-mono text-slate-700">
+                    <span className="text-slate-700">
                       {formatSimpleSalary(job.salaryMin, job.salaryMax, job.salaryCurrency)}
                     </span>
                   </div>
@@ -359,7 +515,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onPrepareJob(job)}
-                      title={`See what to do before opening ${job.applyUrl}`}
+                      title={`লিংক খোলার আগে করণীয় দেখুন: ${job.applyUrl}`}
                       className="max-w-md truncate font-mono text-left text-blue-700 hover:underline cursor-pointer"
                     >
                       {job.applyUrl}
@@ -376,18 +532,20 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                       {copiedId === job.id ? (
                         <>
                           <Check className="h-2.5 w-2.5 text-emerald-600" />
-                          <span>Copied</span>
+                          <span>কপি হয়েছে</span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-2.5 w-2.5" />
-                          <span>Copy URL</span>
+                          <span>লিংক কপি</span>
                         </>
                       )}
                     </button>
                     {job.preparedKit && (
                       <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
-                        CV & Letter Ready
+                        {job.preparedKit.selectedCvSource === 'generated'
+                          ? 'তৈরিকৃত সিভি নির্বাচিত'
+                          : 'পোর্টফোলিও সিভি নির্বাচিত'}
                       </span>
                     )}
                   </div>
@@ -416,7 +574,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     onClick={() => onPrepareJob(job)}
                     className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                   >
-                    <span>Web Link</span>
+                    <span>ওয়েব লিংক</span>
                     <ExternalLink className="h-3 w-3" />
                   </button>
 
@@ -427,7 +585,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      <span>Follow-Up</span>
+                      <span>ফলো-আপ</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   ) : (
@@ -440,12 +598,12 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                       {isBusy ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>Saving...</span>
+                          <span>সেভ হচ্ছে...</span>
                         </>
                       ) : (
                         <>
                           <Sparkles className="h-3.5 w-3.5" />
-                          <span>Prepare &amp; Apply</span>
+                          <span>প্রস্তুতি ও আবেদন</span>
                         </>
                       )}
                     </button>

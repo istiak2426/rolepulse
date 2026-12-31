@@ -82,19 +82,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div>
             <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-slate-900">
               <Mail className="h-4 w-4 text-blue-700" />
-              <span>Gmail Connection</span>
+              <span>Gmail সংযোগ</span>
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Used when you click <strong>Email (Gmail)</strong> on any recruiter follow-up card.
+              যেকোনো ফলো-আপ কার্ড থেকে <strong>ইমেইল (Gmail)</strong> বাটনে ক্লিক করে সরাসরি
+              রিক্রুটারকে ইমেইল পাঠাতে এটি ব্যবহার হয়।
             </p>
           </div>
           {googleUser && hasGmailToken ? (
             <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-700 whitespace-nowrap">
-              Connected
+              সংযুক্ত আছে
             </span>
           ) : (
             <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 whitespace-nowrap">
-              Not connected
+              সংযুক্ত নয়
             </span>
           )}
         </div>
@@ -113,7 +114,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Sign out</span>
+              <span>সাইন আউট</span>
             </button>
           </div>
         ) : (
@@ -123,33 +124,83 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             disabled={isSigningIn}
             className="rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
           >
-            {isSigningIn ? 'Connecting Gmail...' : 'Connect Gmail Account'}
+            {isSigningIn ? 'Gmail সংযুক্ত হচ্ছে...' : 'Gmail অ্যাকাউন্ট সংযুক্ত করুন'}
           </button>
         )}
       </div>
 
+      {/* Active Resume / Portfolio CV (Main Priority) */}
+      <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-5 space-y-3">
+        <div>
+          <h2 className="font-display text-sm font-semibold text-slate-900">
+            আপনার মূল পোর্টফোলিও সিভি (সর্বোচ্চ অগ্রাধিকার)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-600">
+            যেকোনো চাকরিতে আবেদন বা ইমেইল পাঠানোর আগে আপনার এই মূল সিভিটিই ডিফল্ট হিসেবে নির্বাচন করা
+            থাকে। চাইলে প্রতিটি চাকরির জন্য তৈরিকৃত সিভি বেছে নিতে বা এডিট করতে পারবেন।
+          </p>
+        </div>
+
+        {profile.activeResume && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="h-4 w-4 shrink-0 text-blue-700" />
+              <span className="truncate font-mono text-xs font-medium text-slate-900">
+                {profile.activeResume.filename}
+              </span>
+            </div>
+            {profile.activeResume.fileUrl && (
+              <a
+                href={profile.activeResume.fileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0"
+              >
+                <span>পিডিএফ খুলুন</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+        )}
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-800 hover:bg-blue-50">
+          <Upload className="h-3.5 w-3.5" />
+          <span>{isUploading ? 'আপলোড হচ্ছে...' : 'পোর্টফোলিও সিভি পরিবর্তন করুন (PDF / DOCX / TXT)'}</span>
+          <input
+            type="file"
+            accept=".pdf,.txt,.md,.doc,.docx"
+            onChange={handleFileChange}
+            disabled={isUploading}
+            className="hidden"
+          />
+        </label>
+      </div>
+
       {/* Contact Info / Email Signature */}
-      <form onSubmit={handleSave} className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+      <form
+        onSubmit={handleSave}
+        className="rounded-lg border border-slate-200 bg-white p-5 space-y-4"
+      >
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-display text-sm font-semibold text-slate-900">
-              Email Signature & Contact Details
+              ইমেইল সিগনেচার ও যোগাযোগের তথ্য
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Automatically added at the bottom of your recruiter follow-up emails.
+              রিক্রুটার ফলো-আপ ইমেইল ও স্ক্রিপ্টে এই তথ্যগুলো স্বয়ংক্রিয়ভাবে যুক্ত হবে।
             </p>
           </div>
           {savedNotice && (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
               <Check className="h-3.5 w-3.5" />
-              Saved
+              সেভ হয়েছে
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-slate-600">Full Name</label>
+            <label className="block text-xs font-medium text-slate-600">পুরো নাম</label>
             <input
               type="text"
               value={fullName}
@@ -158,7 +209,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Phone Number</label>
+            <label className="block text-xs font-medium text-slate-600">ফোন নম্বর</label>
             <input
               type="text"
               value={phone}
@@ -168,7 +219,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">LinkedIn URL</label>
+            <label className="block text-xs font-medium text-slate-600">লিংকডইন লিংক</label>
             <input
               type="url"
               value={linkedinUrl}
@@ -177,7 +228,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Portfolio URL</label>
+            <label className="block text-xs font-medium text-slate-600">পোর্টফোলিও লিংক</label>
             <input
               type="url"
               value={portfolioUrl}
@@ -189,17 +240,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div>
           <label className="block text-xs font-medium text-slate-600">
-            Default follow-up reminder interval
+            ফলো-আপ রিমাইন্ডারের ব্যবধান
           </label>
           <select
             value={followUpCadenceDays}
             onChange={(e) => setFollowUpCadenceDays(Number(e.target.value))}
             className="mt-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
           >
-            <option value={1}>Every 1 day</option>
-            <option value={2}>Every 2 days (recommended)</option>
-            <option value={3}>Every 3 days</option>
-            <option value={5}>Every 5 days</option>
+            <option value={1}>প্রতি ১ দিন পর</option>
+            <option value={2}>প্রতি ২ দিন পর (প্রস্তাবিত)</option>
+            <option value={3}>প্রতি ৩ দিন পর</option>
+            <option value={5}>প্রতি ৫ দিন পর</option>
           </select>
         </div>
 
@@ -209,54 +260,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             disabled={isSaving}
             className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
           >
-            {isSaving ? 'Saving...' : 'Save Settings'}
+            {isSaving ? 'সেভ হচ্ছে...' : 'সেটিংস সেভ করুন'}
           </button>
         </div>
       </form>
-
-      {/* Active Resume / CV */}
-      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
-        <div>
-          <h2 className="font-display text-sm font-semibold text-slate-900">Your CV / Resume</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Keep your latest CV PDF handy for quick access when applying.
-          </p>
-        </div>
-
-        {profile.activeResume && (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <FileText className="h-4 w-4 shrink-0 text-blue-700" />
-              <span className="truncate text-xs font-medium text-slate-900">
-                {profile.activeResume.filename}
-              </span>
-            </div>
-            {profile.activeResume.fileUrl && (
-              <a
-                href={profile.activeResume.fileUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0"
-              >
-                <span>Open PDF</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-        )}
-
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
-          <Upload className="h-3.5 w-3.5" />
-          <span>{isUploading ? 'Uploading...' : 'Replace CV (PDF / DOCX / TXT)'}</span>
-          <input
-            type="file"
-            accept=".pdf,.txt,.md,.doc,.docx"
-            onChange={handleFileChange}
-            disabled={isUploading}
-            className="hidden"
-          />
-        </label>
-      </div>
     </div>
   );
 };

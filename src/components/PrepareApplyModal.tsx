@@ -17,8 +17,15 @@ import {
   Loader2,
   CheckCircle2,
   Sparkles,
+  Save,
+  Pencil,
 } from 'lucide-react';
-import type { EvaluatedJob, PreparedApplicationKit } from '../types';
+import type {
+  CvSource,
+  EvaluatedJob,
+  PreparedApplicationKit,
+  ResumeInfo,
+} from '../types';
 import { downloadTailoredPdf } from '../lib/pdf';
 import {
   buildWhatsAppUrl,
@@ -31,6 +38,7 @@ interface PrepareApplyModalProps {
   job: EvaluatedJob | null;
   applicationId?: string;
   alreadyApplied?: boolean;
+  portfolioResume: ResumeInfo | null;
   onClose: () => void;
   onJobUpdated: (job: EvaluatedJob) => void;
   onMarkApplied: (jobId: string) => Promise<void>;
@@ -41,6 +49,12 @@ interface PrepareApplyModalProps {
     jobTitle: string;
     company: string;
     applicationId?: string;
+    jobId: string;
+    selectedCvSource: CvSource;
+    generatedCvFilename?: string;
+    generatedCvText?: string;
+    coverLetterFilename?: string;
+    coverLetterText?: string;
   }) => void;
 }
 
@@ -50,6 +64,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
   job,
   applicationId,
   alreadyApplied,
+  portfolioResume,
   onClose,
   onJobUpdated,
   onMarkApplied,
@@ -57,8 +72,20 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 }) => {
   const [liveJob, setLiveJob] = useState<EvaluatedJob | null>(job);
   const [kit, setKit] = useState<PreparedApplicationKit | null>(job?.preparedKit || null);
+  const [selectedCvSource, setSelectedCvSource] = useState<CvSource>(
+    job?.preparedKit?.selectedCvSource || 'portfolio'
+  );
+  const [editedCvText, setEditedCvText] = useState(
+    job?.preparedKit?.personalizedCvText || ''
+  );
+  const [editedCoverText, setEditedCoverText] = useState(
+    job?.preparedKit?.personalizedCoverLetter || ''
+  );
+
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [isGeneratingKit, setIsGeneratingKit] = useState(false);
+  const [isSavingKit, setIsSavingKit] = useState(false);
+  const [savedFlag, setSavedFlag] = useState<string | null>(null);
   const [isMarkingApplied, setIsMarkingApplied] = useState(false);
   const [section, setSection] = useState<ModalSection>('guide');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -66,12 +93,17 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
   useEffect(() => {
     setLiveJob(job);
-    setKit(job?.preparedKit || null);
+    const initialKit = job?.preparedKit || null;
+    setKit(initialKit);
+    setSelectedCvSource(initialKit?.selectedCvSource || 'portfolio');
+    setEditedCvText(initialKit?.personalizedCvText || '');
+    setEditedCoverText(initialKit?.personalizedCoverLetter || '');
     setSection('guide');
     setErrorMsg(null);
+    setSavedFlag(null);
   }, [job?.id]);
 
-  // Automatically fetch real job details (fixes Bdjobs app hijack) & recreate CV/cover letter on open
+  // Fetch full job details & auto-create tailored CV/cover letter (with Portfolio CV as default priority)
   useEffect(() => {
     if (!job) return;
     let cancelled = false;
@@ -89,7 +121,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
           }
         }
       } catch {
-        // Non-fatal; continue to generate kit from cached listing
+        // Non-fatal; continue with cached listing
       } finally {
         if (!cancelled) setIsLoadingDetails(false);
       }
@@ -100,19 +132,24 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
           const pRes = await fetch('/api/applications/personalize', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jobId: job.id, applicationId }),
+            body: JSON.stringify({ jobId: job.id, applicationId, skipEnrich: true }),
           });
           const pData = await pRes.json();
-          if (!pRes.ok) throw new Error(pData.error || 'Could not generate CV & cover letter.');
+          if (!pRes.ok) throw new Error(pData.error || 'সিভি ও কভার লেটার তৈরি করা যায়নি।');
           if (!cancelled) {
-            if (pData.kit) setKit(pData.kit);
+            if (pData.kit) {
+              setKit(pData.kit);
+              setSelectedCvSource(pData.kit.selectedCvSource || 'portfolio');
+              setEditedCvText(pData.kit.personalizedCvText || '');
+              setEditedCoverText(pData.kit.personalizedCoverLetter || '');
+            }
             if (pData.job) {
               setLiveJob(pData.job);
               onJobUpdated(pData.job);
             }
           }
         } catch (err: any) {
-          if (!cancelled) setErrorMsg(err?.message || 'Could not prepare CV & scripts.');
+          if (!cancelled) setErrorMsg(err?.message || 'সিভি ও স্ক্রিপ্ট তৈরি করা যায়নি।');
         } finally {
           if (!cancelled) setIsGeneratingKit(false);
         }
@@ -130,13 +167,62 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
   const isBdjobs =
     liveJob.source === 'Bdjobs Live' || /bdjobs\.com/i.test(liveJob.applyUrl);
 
+  const cvDirty = Boolean(kit && editedCvText !== kit.personalizedCvText);
+  const coverDirty = Boolean(kit && editedCoverText !== kit.personalizedCoverLetter);
+
+  const persistKitPatch = async (
+    patch: {
+      selectedCvSource?: CvSource;
+      personalizedCvText?: string;
+      personalizedCoverLetter?: string;
+    },
+    flagKey: string
+  ) => {
+    setIsSavingKit(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/applications/kit', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: liveJob.id,
+          applicationId,
+          ...patch,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'পরিবর্তন সেভ করা যায়নি।');
+      if (data.kit) {
+        setKit(data.kit);
+        setSelectedCvSource(data.kit.selectedCvSource || 'portfolio');
+        setEditedCvText(data.kit.personalizedCvText || '');
+        setEditedCoverText(data.kit.personalizedCoverLetter || '');
+      }
+      if (data.job) {
+        setLiveJob(data.job);
+        onJobUpdated(data.job);
+      }
+      setSavedFlag(flagKey);
+      setTimeout(() => setSavedFlag((curr) => (curr === flagKey ? null : curr)), 2000);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'পরিবর্তন সেভ করা যায়নি।');
+    } finally {
+      setIsSavingKit(false);
+    }
+  };
+
+  const handleChooseCvSource = async (source: CvSource) => {
+    setSelectedCvSource(source);
+    await persistKitPatch({ selectedCvSource: source }, `source_${source}`);
+  };
+
   const handleCopy = async (key: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
     } catch {
-      setErrorMsg('Clipboard blocked — please select and copy manually.');
+      setErrorMsg('ক্লিপবোর্ড ব্লক হয়েছে — অনুগ্রহ করে নিজে সিলেক্ট করে কপি করুন।');
     }
   };
 
@@ -147,17 +233,22 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
       const pRes = await fetch('/api/applications/personalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId: liveJob.id, applicationId }),
+        body: JSON.stringify({ jobId: liveJob.id, applicationId, skipEnrich: true }),
       });
       const pData = await pRes.json();
-      if (!pRes.ok) throw new Error(pData.error || 'Regeneration failed.');
-      if (pData.kit) setKit(pData.kit);
+      if (!pRes.ok) throw new Error(pData.error || 'নতুন করে তৈরি করা যায়নি।');
+      if (pData.kit) {
+        setKit(pData.kit);
+        setSelectedCvSource(pData.kit.selectedCvSource || selectedCvSource);
+        setEditedCvText(pData.kit.personalizedCvText || '');
+        setEditedCoverText(pData.kit.personalizedCoverLetter || '');
+      }
       if (pData.job) {
         setLiveJob(pData.job);
         onJobUpdated(pData.job);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not regenerate documents.');
+      setErrorMsg(err?.message || 'নতুন করে তৈরি করা যায়নি।');
     } finally {
       setIsGeneratingKit(false);
     }
@@ -178,12 +269,20 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
       ? `https://${liveJob.companyWebsite}`
       : liveJob.companyWebsite;
 
+  const chosenCvFilename =
+    selectedCvSource === 'generated'
+      ? kit?.recommendedCvFilename || portfolioResume?.filename || 'Tailored_CV.pdf'
+      : portfolioResume?.filename || kit?.recommendedCvFilename || 'Portfolio_CV.pdf';
+
+  const chosenCvLabel =
+    selectedCvSource === 'generated' ? 'তৈরিকৃত (Tailored) সিভি' : 'মূল পোর্টফোলিও সিভি';
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
-      aria-label={`Prepare application for ${liveJob.title}`}
+      aria-label={`আবেদনের প্রস্তুতি: ${liveJob.title}`}
     >
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
         {/* Header */}
@@ -196,13 +295,13 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
               <strong className="font-medium text-slate-900">{liveJob.company}</strong>
               {' · '}
               {liveJob.location}
-              {liveJob.deadline ? ` · Deadline: ${liveJob.deadline}` : ''}
+              {liveJob.deadline ? ` · শেষ তারিখ: ${liveJob.deadline}` : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label="বন্ধ করুন"
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -211,58 +310,54 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {/* Before You Click — Specific Pre-Click Suggestion */}
+          {/* Before You Click — Bangla 3-Step Instructions */}
           <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 space-y-2.5">
             <div className="text-xs font-semibold text-amber-950">
-              Before you click the web link — do these 3 quick steps:
+              ওয়েব লিংকে ক্লিক করার আগে এই ৩টি কাজ করুন:
             </div>
-            <ol className="space-y-1.5 text-xs text-amber-950/90">
+            <ol className="space-y-1.5 text-xs text-amber-950/90 leading-relaxed">
               <li className="flex items-start gap-2">
                 <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-bold text-amber-950">
-                  1
+                  ১
                 </span>
                 <span>
-                  {kit ? (
-                    <>
-                      Download{' '}
-                      <strong className="font-mono text-[11px]">{kit.recommendedCvFilename}</strong>{' '}
-                      below so you upload the CV tailored for <strong>{liveJob.company}</strong>.
-                    </>
-                  ) : (
-                    <>Wait a moment while your tailored CV &amp; cover letter are recreated below.</>
-                  )}
+                  নিচে থেকে বেছে নিন কোন সিভি পাঠাবেন — আপনার{' '}
+                  <strong>মূল পোর্টফোলিও সিভি</strong> ডিফল্ট অগ্রাধিকারে সেট করা আছে। এখন নির্বাচিত:{' '}
+                  <strong className="font-semibold">{chosenCvLabel}</strong>{' '}
+                  <span className="font-mono text-[11px]">({chosenCvFilename})</span>।
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-bold text-amber-950">
-                  2
+                  ২
                 </span>
                 <span>
                   {kit?.actionTip ||
                     (liveJob.applyInstructions
-                      ? `Follow this job rule: ${liveJob.applyInstructions.slice(0, 140)}`
-                      : `Copy the portal pitch & direct message from the "What to Say & Write" tab below.`)}
+                      ? `আবেদনের নিয়ম: ${liveJob.applyInstructions.slice(0, 140)}`
+                      : `প্রয়োজনে "সিভি প্রিভিউ ও এডিট" বা "কভার লেটার এডিট" ট্যাবে গিয়ে লেখা পরিবর্তন করে সেভ করুন এবং "কী বলবেন ও লিখবেন" থেকে মেসেজ কপি করুন।`)}
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-bold text-amber-950">
-                  3
+                  ৩
                 </span>
                 <span>
-                  Click <strong>{getOpenInBrowserLabel(liveJob.applyUrl)}</strong> below to open the
-                  exact web page in your browser{isAndroidBrowser() && isBdjobs ? ' (bypasses the Bdjobs app)' : ''}.
+                  নিচের <strong>{getOpenInBrowserLabel(liveJob.applyUrl)}</strong> বাটনে ক্লিক করে
+                  সরাসরি ব্রাউজারে চাকরির লিংকটি খুলুন
+                  {isAndroidBrowser() && isBdjobs ? ' (Bdjobs মোবাইল অ্যাপ এড়িয়ে যাবে)' : ''}।
                 </span>
               </li>
             </ol>
           </div>
 
-          {/* Exact Job Link Box (Forces Web Browser, Not Mobile App) */}
+          {/* Exact Job Link Box */}
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Exact Web URL
+              <span className="text-[11px] font-semibold text-slate-600">
+                চাকরির আসল ওয়েব লিংক
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleCopy('url', liveJob.applyUrl)}
@@ -271,19 +366,19 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                   {copiedKey === 'url' ? (
                     <>
                       <Check className="h-3 w-3 text-emerald-600" />
-                      <span>Copied</span>
+                      <span>কপি হয়েছে</span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-3 w-3" />
-                      <span>Copy Exact URL</span>
+                      <span>লিংক কপি করুন</span>
                     </>
                   )}
                 </button>
                 <a
                   href={buildWhatsAppUrl({
-                    text: `${liveJob.title} — ${liveJob.company}\nWeb Link: ${liveJob.applyUrl}${
-                      kit ? `\nCV to upload: ${kit.recommendedCvFilename}\n\n${kit.actionTip}` : ''
+                    text: `${liveJob.title} — ${liveJob.company}\nWeb Link: ${liveJob.applyUrl}\nSelected CV (${chosenCvLabel}): ${chosenCvFilename}${
+                      kit ? `\n\n${kit.actionTip}` : ''
                     }`,
                   })}
                   target="_blank"
@@ -291,7 +386,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                   className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
                 >
                   <MessageSquare className="h-3 w-3" />
-                  <span>Send to WhatsApp</span>
+                  <span>হোয়াটসঅ্যাপে পাঠান</span>
                 </a>
                 <a
                   href={getWebOnlyHref(liveJob.applyUrl)}
@@ -309,20 +404,20 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
             </div>
             {isBdjobs && (
               <p className="text-[11px] text-slate-600">
-                <strong>Tip:</strong> On Android, the button above forces <strong>Chrome</strong> so
-                it won&apos;t open the Bdjobs mobile app. If your phone still switches to the app,
-                tap <strong>Copy Exact URL</strong> and paste it into Chrome&apos;s address bar, or
-                read the full circular right here under <strong>Full Job Circular</strong>.
+                <strong>টিপস:</strong> অ্যান্ড্রয়েড ফোনে উপরের বাটন সরাসরি{' '}
+                <strong>Chrome ব্রাউজারে</strong> খুলবে যেন Bdjobs অ্যাপে না যায়। তবুও অ্যাপে চলে গেলে{' '}
+                <strong>লিংক কপি করুন</strong> বাটনে চাপ দিয়ে Chrome-এ পেস্ট করুন, অথবা নিচের{' '}
+                <strong>পূর্ণ সার্কুলার</strong> ট্যাবেই পুরো বিজ্ঞপ্তি পড়ুন।
               </p>
             )}
           </div>
 
-          {/* Exact File to Upload Box */}
-          <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3.5 space-y-2.5">
+          {/* CV Priority Picker: Portfolio CV (Main Priority) vs Generated CV */}
+          <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-blue-900">
+              <div className="flex items-center gap-2 text-xs font-semibold text-blue-950">
                 <Sparkles className="h-4 w-4 text-blue-700" />
-                <span>Upload These Recreated Files for This Job</span>
+                <span>কোন সিভি পাঠাবেন? (পাঠানোর আগে আপনি নির্বাচন করুন)</span>
               </div>
               <button
                 type="button"
@@ -331,78 +426,209 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                 className="inline-flex items-center gap-1 rounded border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`h-3 w-3 ${isGeneratingKit ? 'animate-spin' : ''}`} />
-                <span>{isGeneratingKit ? 'Recreating...' : 'Recreate CV & Letter'}</span>
+                <span>{isGeneratingKit ? 'তৈরি হচ্ছে...' : 'আবার তৈরি করুন'}</span>
               </button>
             </div>
 
-            {isGeneratingKit && !kit ? (
-              <div className="flex items-center gap-2 py-2 text-xs text-blue-800">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>
-                  Reading full job details & recreating your tailored CV, cover letter, and scripts...
-                </span>
-              </div>
-            ) : kit ? (
-              <div className="space-y-2">
-                <div className="flex flex-col gap-2 rounded-md border border-blue-200 bg-white px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="h-4 w-4 shrink-0 text-blue-700" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                        CV File to Upload
-                      </div>
-                      <div className="truncate font-mono text-xs font-semibold text-slate-900">
-                        {kit.recommendedCvFilename}
-                      </div>
+            {/* Option 1: Portfolio CV (Main Priority) */}
+            <div
+              className={`rounded-md border px-3 py-2.5 transition-colors ${
+                selectedCvSource === 'portfolio'
+                  ? 'border-blue-600 bg-white ring-1 ring-blue-600'
+                  : 'border-slate-200 bg-white/80 hover:bg-white'
+              }`}
+            >
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <button
+                  type="button"
+                  onClick={() => handleChooseCvSource('portfolio')}
+                  className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                >
+                  <span
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      selectedCvSource === 'portfolio'
+                        ? 'border-blue-700 bg-blue-700 text-white'
+                        : 'border-slate-300 bg-white'
+                    }`}
+                  >
+                    {selectedCvSource === 'portfolio' && <Check className="h-2.5 w-2.5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-900">
+                        ১. পোর্টফোলিও সিভি
+                      </span>
+                      <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">
+                        মূল অগ্রাধিকার
+                      </span>
+                      {selectedCvSource === 'portfolio' && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          নির্বাচিত
+                        </span>
+                      )}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-slate-600 mt-0.5">
+                      {portfolioResume?.filename || 'পোর্টফোলিও সিভি আপলোড করা নেই'}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadTailoredPdf({
-                        filename: kit.recommendedCvFilename,
-                        content: kit.personalizedCvText,
-                      })
-                    }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 shrink-0 cursor-pointer"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Download CV PDF</span>
-                  </button>
+                </button>
+
+                {portfolioResume?.fileUrl && (
+                  <div className="flex items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
+                    <a
+                      href={portfolioResume.fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>পিডিএফ খুলুন</span>
+                    </a>
+                    <a
+                      href={portfolioResume.fileUrl}
+                      download={portfolioResume.filename}
+                      className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-blue-800"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>ডাউনলোড</span>
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Option 2: Generated / Editable Tailored CV */}
+            {isGeneratingKit && !kit ? (
+              <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-white px-3 py-2.5 text-xs text-blue-800">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>তৈরিকৃত সিভি, কভার লেটার এবং স্ক্রিপ্ট প্রস্তুত হচ্ছে...</span>
+              </div>
+            ) : kit ? (
+              <>
+                <div
+                  className={`rounded-md border px-3 py-2.5 transition-colors ${
+                    selectedCvSource === 'generated'
+                      ? 'border-blue-600 bg-white ring-1 ring-blue-600'
+                      : 'border-slate-200 bg-white/80 hover:bg-white'
+                  }`}
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <button
+                      type="button"
+                      onClick={() => handleChooseCvSource('generated')}
+                      className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                    >
+                      <span
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                          selectedCvSource === 'generated'
+                            ? 'border-blue-700 bg-blue-700 text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {selectedCvSource === 'generated' && <Check className="h-2.5 w-2.5" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-slate-900">
+                            ২. তৈরিকৃত (Tailored) সিভি
+                          </span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                            দ্বিতীয় পছন্দ
+                          </span>
+                          {selectedCvSource === 'generated' && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              নির্বাচিত
+                            </span>
+                          )}
+                          {kit.editedAt && (
+                            <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] text-amber-800">
+                              এডিট করা
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-slate-600 mt-0.5">
+                          {kit.recommendedCvFilename}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
+                      <button
+                        type="button"
+                        onClick={() => setSection('cv')}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        <span>এডিট</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadTailoredPdf({
+                            filename: kit.recommendedCvFilename,
+                            content: editedCvText || kit.personalizedCvText,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>পিডিএফ</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
+                {/* Cover Letter Quick Row */}
                 <div className="flex flex-col gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2 min-w-0">
                     <Mail className="h-4 w-4 shrink-0 text-slate-500" />
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                        Cover Letter File
+                      <div className="text-[10px] font-semibold text-slate-500">
+                        কভার লেটার ফাইল (চাইলে এডিট করতে পারবেন)
                       </div>
                       <div className="truncate font-mono text-xs text-slate-800">
                         {kit.recommendedCoverLetterFilename}
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadTailoredPdf({
-                        filename: kit.recommendedCoverLetterFilename,
-                        content: kit.personalizedCoverLetter,
-                        docTitle: `Cover Letter — ${liveJob.title} at ${liveJob.company}`,
-                      })
-                    }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 shrink-0 cursor-pointer"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Download Letter PDF</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSection('cover')}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      <span>এডিট</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadTailoredPdf({
+                          filename: kit.recommendedCoverLetterFilename,
+                          content: editedCoverText || kit.personalizedCoverLetter,
+                          docTitle: `Cover Letter — ${liveJob.title} at ${liveJob.company}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>ডাউনলোড</span>
+                    </button>
+                  </div>
                 </div>
 
-                <p className="text-[11px] text-blue-900">
-                  <strong>Next move right now:</strong> {kit.actionTip}
-                </p>
-              </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-900">
+                  <span>
+                    <strong>পরবর্তী করণীয়:</strong> {kit.actionTip}
+                  </span>
+                  {savedFlag && (
+                    <span className="inline-flex items-center gap-1 font-medium text-emerald-700 shrink-0">
+                      <Check className="h-3.5 w-3.5" />
+                      সেভ হয়েছে
+                    </span>
+                  )}
+                </div>
+              </>
             ) : null}
           </div>
 
@@ -417,10 +643,10 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
           <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
             {(
               [
-                { id: 'guide', label: 'What to Say & Write' },
-                { id: 'circular', label: 'Full Job Circular' },
-                { id: 'cv', label: 'Preview CV' },
-                { id: 'cover', label: 'Preview Cover Letter' },
+                { id: 'guide', label: 'কী বলবেন ও লিখবেন' },
+                { id: 'circular', label: 'পূর্ণ সার্কুলার' },
+                { id: 'cv', label: `সিভি প্রিভিউ ও এডিট${cvDirty ? ' *' : ''}` },
+                { id: 'cover', label: `কভার লেটার এডিট${coverDirty ? ' *' : ''}` },
               ] as Array<{ id: ModalSection; label: string }>
             ).map((t) => (
               <button
@@ -438,14 +664,14 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
             ))}
           </div>
 
-          {/* Section Content */}
+          {/* Guide Section */}
           {section === 'guide' && kit && (
             <div className="space-y-3">
               {/* Moment 1: Portal Box */}
               <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-900">
-                    1. On Portal Application (&ldquo;Why should we hire you?&rdquo;)
+                    ১. পোর্টাল আবেদন বক্সে লিখবেন (&ldquo;Why should we hire you?&rdquo;)
                   </span>
                   <button
                     type="button"
@@ -457,7 +683,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                     ) : (
                       <Copy className="h-3 w-3" />
                     )}
-                    <span>{copiedKey === 'portal' ? 'Copied' : 'Copy'}</span>
+                    <span>{copiedKey === 'portal' ? 'কপি হয়েছে' : 'কপি'}</span>
                   </button>
                 </div>
                 <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
@@ -471,7 +697,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                     <Mail className="h-3.5 w-3.5 text-blue-700" />
                     <span>
-                      2. Direct Email to HR
+                      ২. এইচআর-কে সরাসরি ইমেইল
                       {liveJob.recruiterEmail ? ` (${liveJob.recruiterEmail})` : ''}
                     </span>
                   </span>
@@ -491,7 +717,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      <span>{copiedKey === 'email' ? 'Copied' : 'Copy'}</span>
+                      <span>{copiedKey === 'email' ? 'কপি হয়েছে' : 'কপি'}</span>
                     </button>
                     <button
                       type="button"
@@ -503,29 +729,35 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                           jobTitle: liveJob.title,
                           company: liveJob.company,
                           applicationId,
+                          jobId: liveJob.id,
+                          selectedCvSource,
+                          generatedCvFilename: kit.recommendedCvFilename,
+                          generatedCvText: editedCvText || kit.personalizedCvText,
+                          coverLetterFilename: kit.recommendedCoverLetterFilename,
+                          coverLetterText: editedCoverText || kit.personalizedCoverLetter,
                         })
                       }
                       className="inline-flex items-center gap-1 rounded bg-blue-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
                     >
                       <Mail className="h-3 w-3" />
-                      <span>Open in Gmail</span>
+                      <span>Gmail-এ খুলুন</span>
                     </button>
                   </div>
                 </div>
                 <div className="text-[11px] font-medium text-slate-500">
-                  Subject: <span className="text-slate-800">{kit.coldEmailSubject}</span>
+                  বিষয়: <span className="text-slate-800">{kit.coldEmailSubject}</span>
                 </div>
                 <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
                   {kit.personalizedColdEmail}
                 </p>
               </div>
 
-              {/* Moment 3: WhatsApp / LinkedIn DM / Phone Call Opener */}
+              {/* Moment 3: WhatsApp / LinkedIn DM / Phone Call */}
               <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                     <MessageSquare className="h-3.5 w-3.5 text-emerald-700" />
-                    <span>3. WhatsApp / LinkedIn DM / Phone Call Script (Right After Applying)</span>
+                    <span>৩. হোয়াটসঅ্যাপ / লিংকডইন / ফোনে কী বলবেন (আবেদনের পরপরই)</span>
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -538,7 +770,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      <span>{copiedKey === 'chat' ? 'Copied' : 'Copy'}</span>
+                      <span>{copiedKey === 'chat' ? 'কপি হয়েছে' : 'কপি'}</span>
                     </button>
                     <a
                       href={buildWhatsAppUrl({
@@ -550,7 +782,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-800"
                     >
                       <MessageSquare className="h-3 w-3" />
-                      <span>Send to WhatsApp</span>
+                      <span>হোয়াটসঅ্যাপে পাঠান</span>
                     </a>
                   </div>
                 </div>
@@ -559,12 +791,12 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                 </p>
               </div>
 
-              {/* Moment 4: Follow-Up (2 Days Later) */}
+              {/* Moment 4: Follow-Up 2 Days Later */}
               <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                     <CalendarClock className="h-3.5 w-3.5 text-amber-700" />
-                    <span>4. Follow-Up Message (2 Days Later)</span>
+                    <span>৪. ফলো-আপ মেসেজ (২ দিন পর পাঠাবেন)</span>
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -577,7 +809,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      <span>{copiedKey === 'followup' ? 'Copied' : 'Copy'}</span>
+                      <span>{copiedKey === 'followup' ? 'কপি হয়েছে' : 'কপি'}</span>
                     </button>
                     <a
                       href={buildWhatsAppUrl({
@@ -589,7 +821,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
                     >
                       <MessageSquare className="h-3 w-3" />
-                      <span>WhatsApp</span>
+                      <span>হোয়াটসঅ্যাপ</span>
                     </a>
                   </div>
                 </div>
@@ -600,12 +832,13 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
             </div>
           )}
 
+          {/* Full Circular Section */}
           {section === 'circular' && (
             <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3 text-xs text-slate-700">
               {isLoadingDetails && (
                 <div className="flex items-center gap-2 text-slate-500">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Loading full circular...</span>
+                  <span>পূর্ণ সার্কুলার লোড হচ্ছে...</span>
                 </div>
               )}
 
@@ -645,14 +878,14 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
               {liveJob.companyBusiness && (
                 <div className="border-t border-slate-100 pt-2.5">
-                  <span className="font-semibold text-slate-900">Company Business: </span>
+                  <span className="font-semibold text-slate-900">কোম্পানির কাজ: </span>
                   <span>{liveJob.companyBusiness}</span>
                 </div>
               )}
 
               {liveJob.applyInstructions && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 p-3">
-                  <div className="font-semibold text-amber-900">How to Apply</div>
+                  <div className="font-semibold text-amber-900">আবেদনের নিয়ম</div>
                   <p className="mt-1 whitespace-pre-wrap text-amber-900/90">
                     {liveJob.applyInstructions}
                   </p>
@@ -660,62 +893,129 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
               )}
 
               <div className="border-t border-slate-100 pt-2.5">
-                <div className="font-semibold text-slate-900 mb-1">Job Description</div>
+                <div className="font-semibold text-slate-900 mb-1">কাজের বিবরণ</div>
                 <p className="whitespace-pre-wrap leading-relaxed">
-                  {liveJob.description || 'No description returned.'}
+                  {liveJob.description || 'কোনো বিবরণ পাওয়া যায়নি।'}
                 </p>
               </div>
 
               {liveJob.requirements && (
                 <div className="border-t border-slate-100 pt-2.5">
-                  <div className="font-semibold text-slate-900 mb-1">Requirements</div>
+                  <div className="font-semibold text-slate-900 mb-1">যোগ্যতা ও শর্তাবলি</div>
                   <p className="whitespace-pre-wrap leading-relaxed">{liveJob.requirements}</p>
                 </div>
               )}
             </div>
           )}
 
+          {/* Editable Generated CV Section */}
           {section === 'cv' && kit && (
-            <div className="space-y-2">
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCopy('cvtext', kit.personalizedCvText)}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  {copiedKey === 'cvtext' ? (
-                    <Check className="h-3 w-3 text-emerald-600" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  <span>{copiedKey === 'cvtext' ? 'Copied' : 'Copy CV Text'}</span>
-                </button>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-600">
+                  এখানে তৈরিকৃত সিভির লেখা সরাসরি এডিট করে সেভ ও পিডিএফ ডাউনলোড করতে পারবেন।
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('cvtext', editedCvText)}
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedKey === 'cvtext' ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>{copiedKey === 'cvtext' ? 'কপি হয়েছে' : 'কপি করুন'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTailoredPdf({
+                        filename: kit.recommendedCvFilename,
+                        content: editedCvText,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>পিডিএফ ডাউনলোড</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingKit || !cvDirty}
+                    onClick={() =>
+                      persistKitPatch({ personalizedCvText: editedCvText }, 'cv_saved')
+                    }
+                    className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="h-3 w-3" />
+                    <span>{isSavingKit ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
+                  </button>
+                </div>
               </div>
-              <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 font-mono text-[11px] leading-relaxed text-slate-800">
-                {kit.personalizedCvText}
-              </pre>
+              <textarea
+                rows={16}
+                value={editedCvText}
+                onChange={(e) => setEditedCvText(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white p-4 font-mono text-[11px] leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
+              />
             </div>
           )}
 
+          {/* Editable Cover Letter Section */}
           {section === 'cover' && kit && (
-            <div className="space-y-2">
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCopy('covertext', kit.personalizedCoverLetter)}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  {copiedKey === 'covertext' ? (
-                    <Check className="h-3 w-3 text-emerald-600" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  <span>{copiedKey === 'covertext' ? 'Copied' : 'Copy Cover Letter'}</span>
-                </button>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-600">
+                  এখানে কভার লেটার সরাসরি এডিট করে সেভ ও পিডিএফ ডাউনলোড করতে পারবেন।
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('covertext', editedCoverText)}
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedKey === 'covertext' ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>{copiedKey === 'covertext' ? 'কপি হয়েছে' : 'কপি করুন'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTailoredPdf({
+                        filename: kit.recommendedCoverLetterFilename,
+                        content: editedCoverText,
+                        docTitle: `Cover Letter — ${liveJob.title} at ${liveJob.company}`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>পিডিএফ ডাউনলোড</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingKit || !coverDirty}
+                    onClick={() =>
+                      persistKitPatch({ personalizedCoverLetter: editedCoverText }, 'cover_saved')
+                    }
+                    className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="h-3 w-3" />
+                    <span>{isSavingKit ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
+                  </button>
+                </div>
               </div>
-              <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 font-sans text-xs leading-relaxed text-slate-800">
-                {kit.personalizedCoverLetter}
-              </pre>
+              <textarea
+                rows={14}
+                value={editedCoverText}
+                onChange={(e) => setEditedCoverText(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white p-4 font-sans text-xs leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
+              />
             </div>
           )}
         </div>
@@ -727,10 +1027,10 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
             onClick={onClose}
             className="rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
           >
-            Close
+            বন্ধ করুন
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <a
               href={getWebOnlyHref(liveJob.applyUrl)}
               target="_blank"
@@ -753,7 +1053,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                 ) : (
                   <CheckCircle2 className="h-3.5 w-3.5" />
                 )}
-                <span>I Applied — Move to Follow-Up</span>
+                <span>আবেদন করেছি — ফলো-আপে নিন</span>
               </button>
             )}
           </div>

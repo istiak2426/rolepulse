@@ -3,11 +3,12 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import multer from 'multer';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import type {
   ApplicationRecord,
   ApplicationStatus,
   CandidateProfile,
+  CvSource,
   CvTemplateInfo,
   DealPriority,
   EvaluatedJob,
@@ -1428,7 +1429,7 @@ function buildTemplateApplicationKit(
     '',
     `Key strengths I bring to ${job.title}: ${skillHighlight}. I focus on understanding the problem thoroughly before acting, communicating clearly with both technical and non-technical teams, and verifying measurable results.`,
     '',
-    `I have attached my tailored CV (${namePart}_CV_${companyPart}_${rolePart}.pdf) for your review. I would welcome the chance to speak with you briefly about how I can contribute right away to ${job.company}.`,
+    `I have attached my updated CV for your review. I would welcome the chance to speak with you briefly about how I can contribute right away to ${job.company}.`,
     '',
     'Sincerely,',
     name,
@@ -1465,10 +1466,10 @@ function buildTemplateApplicationKit(
   const followUpScript = `${greeting}\n\nI wanted to kindly follow up on my application for the ${job.title} role at ${job.company}. I remain very interested and would love to know the next step in your hiring process.\n\nPlease feel free to call or WhatsApp me anytime at ${phone}.\n\nBest regards,\n${name}`;
 
   const actionTip = job.recruiterEmail
-    ? `Upload the tailored CV PDF below on the portal, then send the direct email to ${job.recruiterEmail} right after applying.`
+    ? `প্রথমে আপনার মূল পোর্টফোলিও সিভি (অথবা চাইলে এডিট করা তৈরিকৃত সিভি) বেছে নিন, তারপর পোর্টালে আবেদন করেই ${job.recruiterEmail} ঠিকানায় সরাসরি ইমেইল পাঠান।`
     : job.applyInstructions
-      ? `Follow the circular's apply instruction below and upload the exact tailored CV PDF shown here.`
-      : `Download and upload the exact tailored CV PDF below on the job link. If the Bdjobs mobile app hijacks the link, copy the exact URL and open it in Chrome.`;
+      ? `সার্কুলারের আবেদন নির্দেশনা মেনে প্রথমে আপনার পছন্দের সিভি (মূল অগ্রাধিকার: পোর্টফোলিও সিভি) প্রস্তুত রাখুন, তারপর ওয়েব লিংকে গিয়ে আবেদন করুন।`
+      : `আগে ঠিক করুন কোন সিভি পাঠাবেন (মূল অগ্রাধিকার: পোর্টফোলিও সিভি), প্রয়োজনে তৈরিকৃত সিভি বা কভার লেটার এডিট করে সেভ করুন। এরপর লিংক কপি করে বা ব্রাউজার বাটনে ক্লিক করে ওয়েবে খুলুন।`;
 
   return {
     recommendedCvFilename: `${namePart}_CV_${companyPart}_${rolePart}.pdf`,
@@ -1483,6 +1484,7 @@ function buildTemplateApplicationKit(
     actionTip,
     generatedAt: new Date().toISOString(),
     generatedBy: 'template',
+    selectedCvSource: 'portfolio',
   };
 }
 
@@ -1551,7 +1553,17 @@ async function fetchBdjobsJobDetailsApi(jobId: string): Promise<Partial<JobListi
   const minSal = Number(d.JobSalaryMinSalary || 0) || null;
   const maxSal = Number(d.JobSalaryMaxSalary || 0) || null;
 
+  const bdTitle = d.JobTitle ? stripHtmlClean(String(d.JobTitle)) : undefined;
+  const bdCompany =
+    d.CompnayName || d.CompanyNameENG
+      ? stripHtmlClean(String(d.CompnayName || d.CompanyNameENG))
+      : undefined;
+  const bdLocation = d.JobLocation ? stripHtmlClean(String(d.JobLocation)) : undefined;
+
   return {
+    title: bdTitle,
+    company: bdCompany,
+    location: bdLocation,
     description: rawDesc || undefined,
     requirements: reqParts.join('\n') || undefined,
     applyInstructions: rawApplyInst || undefined,
@@ -1579,18 +1591,23 @@ async function enrichJobFromUrl(job: JobListing): Promise<Partial<JobListing>> {
   let bdDetails: Partial<JobListing> = {};
   if (bdIdMatch?.[1]) {
     bdDetails = await fetchBdjobsJobDetailsApi(bdIdMatch[1]);
-    // If we found a website on Bdjobs API and still miss email/phone, probe the company site below
+    // If we found a website on Bdjobs API and still miss email/phone, probe the company site in parallel (fast)
     if (bdDetails.companyWebsite && (!bdDetails.recruiterEmail || !bdDetails.recruiterPhone)) {
       const cleanBase = bdDetails.companyWebsite.replace(/\/+$/, '');
-      for (const pUrl of [cleanBase, `${cleanBase}/contact`, `${cleanBase}/contact-us`]) {
+      const probeUrls = [cleanBase, `${cleanBase}/contact`, `${cleanBase}/contact-us`];
+      const probeResults = await Promise.all(
+        probeUrls.map(async (pUrl) => {
+          const siteRes = await fetchWithTimeout(
+            pUrl,
+            { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' } },
+            2500
+          );
+          if (!siteRes || !siteRes.ok) return '';
+          return (await siteRes.text()) || '';
+        })
+      );
+      for (const siteHtml of probeResults) {
         if (bdDetails.recruiterEmail && bdDetails.recruiterPhone) break;
-        const siteRes = await fetchWithTimeout(
-          pUrl,
-          { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' } },
-          3500
-        );
-        if (!siteRes || !siteRes.ok) continue;
-        const siteHtml = await siteRes.text();
         if (!siteHtml) continue;
         const sMailto = Array.from(
           siteHtml.matchAll(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi)
@@ -1616,6 +1633,9 @@ async function enrichJobFromUrl(job: JobListing): Promise<Partial<JobListing>> {
     if (Object.keys(bdDetails).length > 0) {
       return {
         ...bdDetails,
+        title: job.title || bdDetails.title,
+        company: job.company || bdDetails.company,
+        location: job.location || bdDetails.location,
         salaryMin: bdDetails.salaryMin ?? job.salaryMin,
         salaryMax: bdDetails.salaryMax ?? job.salaryMax,
         requiredSkills:
@@ -3427,7 +3447,7 @@ export function createApiApp(): express.Express {
   const app = express();
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024 },
+    limits: { fileSize: 8 * 1024 * 1024 },
   });
 
   app.use(express.json({ limit: '4mb' }));
@@ -3722,6 +3742,376 @@ export function createApiApp(): express.Express {
     });
   });
 
+  app.post('/api/jobs/extract-and-add', upload.single('image'), async (req, res) => {
+    try {
+      const store = loadStore();
+      const rawUrl = String((req.body?.url ?? '')).trim();
+      const extraText = String((req.body?.text ?? '')).trim();
+      const imageFile = req.file;
+
+      if (!rawUrl && !imageFile && !extraText) {
+        res.status(400).json({
+          error: 'অনুগ্রহ করে একটি চাকরির লিংক দিন অথবা সার্কুলারের ছবি আপলোড করুন।',
+        });
+        return;
+      }
+
+      if (imageFile && !/^image\/(png|jpe?g|webp|gif)$/i.test(imageFile.mimetype)) {
+        res.status(400).json({
+          error: 'শুধুমাত্র JPG, PNG, WebP বা GIF ছবি আপলোড করা যাবে।',
+        });
+        return;
+      }
+
+      const cleanUrl = rawUrl
+        ? sanitizeJobUrl(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`) || rawUrl
+        : '';
+
+      let bdDetails: Partial<JobListing> = {};
+      let webPlainText = '';
+      let webContacts: Partial<JobListing> = {};
+
+      // 1) If a URL is given, try official Bdjobs API first or fetch HTML cleanly
+      if (cleanUrl) {
+        const bdIdMatch =
+          cleanUrl.match(/bdjobs\.com\/h\/details\/(\d+)/i) ||
+          cleanUrl.match(/[?&]jobid=(\d+)/i) ||
+          cleanUrl.match(/bdjobs\.com\/.*?(\d{6,9})/i);
+
+        if (bdIdMatch?.[1]) {
+          bdDetails = await fetchBdjobsJobDetailsApi(bdIdMatch[1]);
+        } else {
+          const isLinkedIn = cleanUrl.includes('linkedin.com/jobs/view');
+          const liId = isLinkedIn ? cleanUrl.match(/view\/(?:[^/]*-)?(\d+)/i)?.[1] : null;
+          const fetchTarget = liId
+            ? `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${liId}`
+            : cleanUrl;
+
+          const pageRes = await fetchWithTimeout(
+            fetchTarget,
+            {
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                Accept: 'text/html,application/xhtml+xml,application/json',
+              },
+            },
+            6000
+          );
+          if (pageRes && pageRes.ok) {
+            const html = await pageRes.text();
+            const mailtos = Array.from(
+              html.matchAll(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi)
+            ).map((m) => m[1]);
+            const tels = Array.from(
+              html.matchAll(/tel:([+\d][\d\s-]{6,18})/gi)
+            ).map((m) => m[1]);
+            const titleTag =
+              html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+              html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ||
+              '';
+            const cleanedBody = stripHtmlClean(
+              html
+                .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+                .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+            );
+            webPlainText = `${stripHtmlClean(titleTag)}\n${cleanedBody}`.slice(0, 7000);
+            webContacts = extractContactDetails(
+              `${mailtos.join(' ')} ${tels.join(' ')} ${webPlainText}`,
+              ''
+            );
+          }
+        }
+      }
+
+      // 2) Run fast Gemini 3.5 Flash Lite multimodal extraction if an image was uploaded
+      //    OR if a non-Bdjobs URL returned raw text that needs structuring
+      let aiExtracted: Record<string, any> = {};
+      const apiKey = process.env.GEMINI_API_KEY;
+      const needsAi = Boolean(
+        apiKey &&
+          (imageFile ||
+            extraText ||
+            (webPlainText && !bdDetails.title) ||
+            (cleanUrl && !bdDetails.title && !webPlainText))
+      );
+
+      if (needsAi && apiKey) {
+        try {
+          const ai = new GoogleGenAI({
+            apiKey,
+            httpOptions: {
+              headers: { 'User-Agent': 'aistudio-build' },
+            },
+          });
+
+          const textParts: string[] = [
+            'Extract structured job circular details strictly from the provided image and/or text. NEVER fabricate emails, phone numbers, URLs, or salaries — leave fields empty string "" or 0 if not clearly visible/stated.',
+          ];
+          if (cleanUrl) textParts.push(`Source URL: ${cleanUrl}`);
+          if (extraText) textParts.push(`User notes/text:\n${extraText.slice(0, 3000)}`);
+          if (webPlainText) textParts.push(`Fetched webpage text:\n${webPlainText.slice(0, 5500)}`);
+
+          const inputBlocks: Array<
+            | { type: 'image'; mime_type: string; data: string }
+            | { type: 'text'; text: string }
+          > = [];
+
+          if (imageFile) {
+            inputBlocks.push({
+              type: 'image',
+              mime_type: imageFile.mimetype || 'image/jpeg',
+              data: imageFile.buffer.toString('base64'),
+            });
+          }
+          inputBlocks.push({
+            type: 'text',
+            text: textParts.join('\n\n'),
+          });
+
+          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+          const aiCall = ai.interactions.create({
+            model: 'gemini-3.5-flash-lite',
+            input: inputBlocks,
+            system_instruction:
+              'You are a careful job circular extractor for Bangladesh job postings (supporting both English and Bengali circulars). Return ONLY accurate extracted JSON. Output empty string "" or 0 when a field is missing.',
+            generation_config: {
+              thinking_level: 'minimal',
+            },
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string', description: 'Exact job position title.' },
+                  company: { type: 'string', description: 'Company or organization name.' },
+                  location: { type: 'string', description: 'Job location (default Dhaka, Bangladesh if Bangladesh not specified).' },
+                  workMode: { type: 'string', description: 'On-site, Hybrid, or Remote.' },
+                  salaryMin: { type: 'number', description: 'Minimum monthly salary number if stated, else 0.' },
+                  salaryMax: { type: 'number', description: 'Maximum monthly salary number if stated, else 0.' },
+                  salaryCurrency: { type: 'string', description: 'BDT or USD (default BDT).' },
+                  recruiterName: { type: 'string', description: 'HR / Recruiter / Contact person name if shown.' },
+                  recruiterEmail: { type: 'string', description: 'Exact email address printed in circular if any.' },
+                  recruiterPhone: { type: 'string', description: 'Exact phone / WhatsApp number printed in circular if any.' },
+                  companyWebsite: { type: 'string', description: 'Company website URL if shown.' },
+                  companyAddress: { type: 'string', description: 'Office address if shown.' },
+                  companyBusiness: { type: 'string', description: 'Short 1-line summary of what the company does.' },
+                  deadline: { type: 'string', description: 'Application deadline date if shown.' },
+                  applyInstructions: { type: 'string', description: 'How to apply (email subject line, portal, walk-in, etc.).' },
+                  applyUrl: { type: 'string', description: 'Application URL printed on the image if any.' },
+                  requiredSkills: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description: 'Up to 8 concise skills mentioned.',
+                  },
+                  description: { type: 'string', description: 'Clean concise summary of responsibilities from the circular.' },
+                  requirements: { type: 'string', description: 'Education, experience, and key requirements.' },
+                },
+                required: ['title', 'company', 'location', 'description'],
+              },
+            },
+          });
+
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutHandle = setTimeout(() => reject(new Error('Extraction timed out')), 15000);
+          });
+
+          const interaction = await Promise.race([aiCall, timeoutPromise]).finally(() => {
+            if (timeoutHandle) clearTimeout(timeoutHandle);
+          });
+
+          if (interaction.output_text) {
+            aiExtracted = JSON.parse(interaction.output_text);
+          }
+        } catch (aiErr) {
+          console.error('Extract-and-add AI fallback:', aiErr);
+        }
+      }
+
+      // 3) Combine extracted fields (official Bdjobs API > AI extraction > raw HTML regex)
+      const pickStr = (...vals: Array<any>) => {
+        for (const v of vals) {
+          if (typeof v === 'string' && v.trim()) return v.trim();
+        }
+        return '';
+      };
+
+      const finalTitle = pickStr(bdDetails.title, aiExtracted.title, 'Job Opportunity');
+      const finalCompany = pickStr(
+        bdDetails.company,
+        aiExtracted.company,
+        cleanUrl
+          ? (() => {
+              try {
+                return new URL(cleanUrl).hostname.replace(/^www\./, '');
+              } catch {
+                return 'Company';
+              }
+            })()
+          : 'Company'
+      );
+      const finalLocation = pickStr(bdDetails.location, aiExtracted.location, 'Dhaka, Bangladesh');
+      const finalApplyUrl =
+        pickStr(
+          cleanUrl,
+          aiExtracted.applyUrl,
+          bdDetails.companyWebsite,
+          aiExtracted.companyWebsite
+        ) || 'https://bdjobs.com';
+
+      const finalDesc = pickStr(
+        bdDetails.description,
+        aiExtracted.description,
+        extraText,
+        webPlainText.slice(0, 1200),
+        `Imported from ${imageFile ? 'uploaded job circular image' : cleanUrl}`
+      );
+      const finalReqs = pickStr(bdDetails.requirements, aiExtracted.requirements);
+      const finalApplyInst = pickStr(bdDetails.applyInstructions, aiExtracted.applyInstructions);
+      const finalDeadline = pickStr(bdDetails.deadline, aiExtracted.deadline);
+      const finalAddress = pickStr(bdDetails.companyAddress, aiExtracted.companyAddress);
+      const finalWebsite = pickStr(bdDetails.companyWebsite, aiExtracted.companyWebsite);
+      const finalBusiness = pickStr(bdDetails.companyBusiness, aiExtracted.companyBusiness);
+      const finalRecruiterName = pickStr(bdDetails.recruiterName, aiExtracted.recruiterName);
+
+      // Deterministic email/phone extractor across combined text so nothing visible is missed
+      const combinedContacts = extractContactDetails(
+        `${bdDetails.recruiterEmail || ''} ${aiExtracted.recruiterEmail || ''} ${webContacts.recruiterEmail || ''} ${bdDetails.recruiterPhone || ''} ${aiExtracted.recruiterPhone || ''} ${webContacts.recruiterPhone || ''} ${finalApplyInst} ${finalDesc}`,
+        finalCompany
+      );
+
+      const finalEmail = pickStr(
+        bdDetails.recruiterEmail,
+        aiExtracted.recruiterEmail,
+        webContacts.recruiterEmail,
+        combinedContacts.recruiterEmail
+      );
+      const finalPhone = pickStr(
+        bdDetails.recruiterPhone,
+        aiExtracted.recruiterPhone,
+        webContacts.recruiterPhone,
+        combinedContacts.recruiterPhone
+      );
+
+      const aiSkills = Array.isArray(aiExtracted.requiredSkills)
+        ? aiExtracted.requiredSkills.map((s: any) => String(s).trim()).filter(Boolean)
+        : [];
+      const parsedSkills = extractSkillsFromText(`${finalTitle} ${finalDesc} ${finalReqs}`);
+      const requiredSkills = Array.from(
+        new Set([...(bdDetails.requiredSkills || []), ...aiSkills, ...parsedSkills])
+      ).slice(0, 10);
+
+      const roleCategory =
+        classifyRole(finalTitle, `${finalDesc} ${finalBusiness}`, true, true) || 'Sales & Marketing';
+
+      const wm = String(aiExtracted.workMode || '').toLowerCase();
+      const finalWorkMode: Exclude<WorkMode, 'Any'> = wm.includes('remote')
+        ? 'Remote'
+        : wm.includes('hybrid')
+          ? 'Hybrid'
+          : 'On-site';
+
+      const rawMin = bdDetails.salaryMin || Number(aiExtracted.salaryMin || 0) || null;
+      const rawMax = bdDetails.salaryMax || Number(aiExtracted.salaryMax || 0) || null;
+      const currency =
+        pickStr(aiExtracted.salaryCurrency, 'BDT').toUpperCase() === 'USD' ? 'USD' : 'BDT';
+
+      const isBdjobsUrl = /bdjobs\.com/i.test(finalApplyUrl);
+      const nowIso = new Date().toISOString();
+
+      // Deduplicate if same exact URL already exists
+      const existing = cleanUrl
+        ? store.jobs.find((j) => j.applyUrl.toLowerCase() === finalApplyUrl.toLowerCase())
+        : undefined;
+
+      let savedJob: JobListing;
+      if (existing) {
+        if (finalTitle && finalTitle !== 'Job Opportunity') existing.title = finalTitle;
+        if (finalCompany && finalCompany !== 'Company') existing.company = finalCompany;
+        if (finalLocation) existing.location = finalLocation;
+        if (finalDesc.length >= (existing.description || '').length) existing.description = finalDesc;
+        if (finalReqs) existing.requirements = finalReqs;
+        if (finalApplyInst) existing.applyInstructions = finalApplyInst;
+        if (finalDeadline) existing.deadline = finalDeadline;
+        if (finalAddress) existing.companyAddress = finalAddress;
+        if (finalWebsite) existing.companyWebsite = finalWebsite;
+        if (finalBusiness) existing.companyBusiness = finalBusiness;
+        if (finalRecruiterName && !existing.recruiterName) existing.recruiterName = finalRecruiterName;
+        if (finalEmail && !existing.recruiterEmail) existing.recruiterEmail = finalEmail;
+        if (finalPhone && !existing.recruiterPhone) existing.recruiterPhone = finalPhone;
+        if (rawMin && !existing.salaryMin) existing.salaryMin = rawMin;
+        if (rawMax && !existing.salaryMax) existing.salaryMax = rawMax;
+        if (requiredSkills.length > 0) {
+          existing.requiredSkills = Array.from(
+            new Set([...existing.requiredSkills, ...requiredSkills])
+          ).slice(0, 10);
+        }
+        existing.syncedAt = nowIso;
+        savedJob = existing;
+      } else {
+        savedJob = {
+          id: `extracted_${Date.now()}`,
+          externalId: String(Date.now()),
+          title: finalTitle,
+          company: finalCompany,
+          location: finalLocation,
+          region: inferJobRegion(finalLocation, isBdjobsUrl ? 'Bdjobs Live' : 'Imported URL'),
+          workMode: finalWorkMode,
+          roleCategory,
+          salaryMin: rawMin,
+          salaryMax: rawMax,
+          salaryCurrency: currency,
+          requiredSkills: requiredSkills.length > 0 ? requiredSkills : [],
+          description: finalDesc,
+          requirements: finalReqs || undefined,
+          applyInstructions: finalApplyInst || undefined,
+          deadline: finalDeadline || undefined,
+          companyAddress: finalAddress || undefined,
+          companyWebsite: finalWebsite || undefined,
+          companyBusiness: finalBusiness || undefined,
+          recruiterName: finalRecruiterName || undefined,
+          recruiterEmail: finalEmail || undefined,
+          recruiterPhone: finalPhone || undefined,
+          companyLinkedinUrl: combinedContacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: combinedContacts.recruiterLinkedinUrl,
+          applyUrl: finalApplyUrl,
+          source: isBdjobsUrl ? 'Bdjobs Live' : 'Imported URL',
+          easyApply: Boolean(finalEmail),
+          postedAt: nowIso,
+          syncedAt: nowIso,
+        };
+        store.jobs = [savedJob, ...store.jobs];
+      }
+
+      store.syncMeta.totalJobs = store.jobs.length;
+      saveStore(store);
+
+      const evaluatedJobs = buildEvaluatedJobs(store);
+      const evaluatedTarget = evaluatedJobs.find((j) => j.id === savedJob.id) || null;
+      const foundBits: string[] = [];
+      if (savedJob.title) foundBits.push('পদের নাম');
+      if (savedJob.company) foundBits.push('কোম্পানি');
+      if (savedJob.recruiterEmail) foundBits.push('ইমেইল');
+      if (savedJob.recruiterPhone) foundBits.push('ফোন নম্বর');
+      if (savedJob.deadline) foundBits.push('শেষ তারিখ');
+
+      res.json({
+        job: evaluatedTarget,
+        jobs: evaluatedJobs,
+        syncMeta: store.syncMeta,
+        extractedFields: foundBits,
+        usedImage: Boolean(imageFile),
+      });
+    } catch (err: any) {
+      console.error('extract-and-add error:', err);
+      res.status(500).json({
+        error: err?.message || 'ছবি বা লিংক থেকে তথ্য বের করা যায়নি।',
+      });
+    }
+  });
+
   app.post('/api/applications/enrich', async (req, res) => {
     try {
       const store = loadStore();
@@ -3850,9 +4240,10 @@ export function createApiApp(): express.Express {
   app.post('/api/applications/personalize', async (req, res) => {
     try {
       const store = loadStore();
-      const { applicationId, jobId } = req.body as {
+      const { applicationId, jobId, skipEnrich } = req.body as {
         applicationId?: string;
         jobId?: string;
+        skipEnrich?: boolean;
       };
 
       const appRecord = applicationId
@@ -3866,9 +4257,15 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      // Enrich job details first (Bdjobs official jobDetails API, LinkedIn guest HTML, etc.)
+      // Skip redundant network enrichment if already fetched by /details or already rich on disk
+      const alreadyEnriched = Boolean(
+        job &&
+          job.description &&
+          job.description.length >= 180 &&
+          (job.requirements || job.companyAddress || job.applyInstructions)
+      );
       let liveDetails: Partial<JobListing> = {};
-      if (job) {
+      if (job && !skipEnrich && !alreadyEnriched) {
         liveDetails = await enrichJobFromUrl(job);
         Object.assign(job, liveDetails);
       }
@@ -3925,78 +4322,80 @@ export function createApiApp(): express.Express {
           const resumeTruth =
             store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT;
 
-          const prompt = `You are a precision executive career writer preparing an authentic, ready-to-upload application kit for candidate ${store.profile.fullName}.
+          const prompt = `Write a concise, authentic, ready-to-upload application kit for ${store.profile.fullName}.
 
-STRICT GROUNDING RULES:
-1. NEVER fabricate employers, job titles, degrees, dates, or certifications outside the Candidate Source Truth below (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd., BUBT B.Sc. CSE, Bangladesh Navy College HSC, Indigo Denim, Doinik Obhimot [https://doinikobhimot.vercel.app/], Explore Electronics).
-2. Write ALL outputs in crisp, natural, ATS-friendly professional English.
-3. Highlight the exact transferable strengths matching this specific role (${syntheticJob.roleCategory || 'Tech'}).
-4. Keep contact info exact:
-   - Name: ${store.profile.fullName}
-   - Phone: ${store.profile.phone || '+880 1748 008483'}
-   - Email: ${store.profile.notificationEmail || 'istiak2426@gmail.com'}
-   - Portfolio: ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'}
-   - LinkedIn: ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}
+GROUNDING RULES:
+1. Only use facts from Candidate Source Truth below (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd., BUBT B.Sc. CSE, Bangladesh Navy College HSC, Indigo Denim, Doinik Obhimot [https://doinikobhimot.vercel.app/], Explore Electronics). Never invent employers, degrees, dates, or fake project names.
+2. Write in crisp, ATS-friendly professional English tailored to this role (${syntheticJob.roleCategory || 'Tech'}).
+3. Exact contact info: ${store.profile.fullName} | ${store.profile.phone || '+880 1748 008483'} | ${store.profile.notificationEmail || 'istiak2426@gmail.com'} | ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'} | ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}
 
 TARGET JOB:
 - Role: ${syntheticJob.title}
 - Company: ${syntheticJob.company}
 - Business: ${syntheticJob.companyBusiness || 'N/A'}
 - Location: ${syntheticJob.location}
-- Required Skills: ${syntheticJob.requiredSkills.join(', ')}
-- Job Description: ${(syntheticJob.description || '').slice(0, 2600)}
-- Requirements: ${(syntheticJob.requirements || '').slice(0, 1000)}
-- Apply Instructions: ${(syntheticJob.applyInstructions || '').slice(0, 600)}
-- Recruiter: ${syntheticJob.recruiterName || 'Hiring Team'} (${syntheticJob.recruiterEmail || 'No email found'})
+- Skills: ${syntheticJob.requiredSkills.join(', ')}
+- Description: ${(syntheticJob.description || '').slice(0, 1800)}
+- Requirements: ${(syntheticJob.requirements || '').slice(0, 700)}
+- Apply Instructions: ${(syntheticJob.applyInstructions || '').slice(0, 400)}
+- Recruiter: ${syntheticJob.recruiterName || 'Hiring Team'} (${syntheticJob.recruiterEmail || 'No email'})
 
 CANDIDATE SOURCE TRUTH:
-${resumeTruth.slice(0, 3200)}
+${resumeTruth.slice(0, 2200)}
 
 CV TEMPLATE STYLE:
-${cvTemplate.slice(0, 2200)}
+${cvTemplate.slice(0, 1200)}
 
 COVER LETTER TEMPLATE STYLE:
-${coverTemplate.slice(0, 1400)}`;
+${coverTemplate.slice(0, 800)}`;
 
-          const response = await ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: Type.OBJECT,
+          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+          const aiCall = ai.interactions.create({
+            model: 'gemini-3.5-flash-lite',
+            input: prompt,
+            system_instruction:
+              'You are a fast, precise career writer. Output valid JSON matching the requested schema immediately with crisp, grounded English text.',
+            generation_config: {
+              thinking_level: 'minimal',
+            },
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
                 properties: {
                   personalizedCvText: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: 'Complete tailored plain-text CV ready to export as PDF.',
                   },
                   personalizedCoverLetter: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: 'Complete tailored English cover letter for this exact company and role.',
                   },
                   coldEmailSubject: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: 'Short compelling email subject line.',
                   },
                   personalizedColdEmail: {
-                    type: Type.STRING,
-                    description: 'Concise 100-130 word email body to send directly to HR/recruiter.',
+                    type: 'string',
+                    description: 'Concise 90-120 word email body to send directly to HR/recruiter.',
                   },
                   portalPitch: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: 'Short 3-4 sentence answer for "Why should we hire you?" / portal message box.',
                   },
                   chatOrCallScript: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: 'Short 3-sentence WhatsApp / LinkedIn DM / Phone call opener script tailored to this role.',
                   },
                   followUpScript: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: 'Polite short follow-up message to send 2 days after applying.',
                   },
                   actionTip: {
-                    type: Type.STRING,
-                    description: '1 crisp practical sentence telling the candidate exactly what to upload and do first for this specific posting.',
+                    type: 'string',
+                    description: '1 crisp practical sentence WRITTEN IN BANGLA (বাংলা) telling the candidate what to do first for this specific posting (remember their portfolio CV is main priority unless they switch to the tailored CV).',
                   },
                 },
                 required: [
@@ -4013,8 +4412,20 @@ ${coverTemplate.slice(0, 1400)}`;
             },
           });
 
-          if (response.text) {
-            const parsed = JSON.parse(response.text);
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutHandle = setTimeout(
+              () => reject(new Error('AI tailoring timed out after 12s — using fast template')),
+              12000
+            );
+          });
+
+          const interaction = await Promise.race([aiCall, timeoutPromise]).finally(() => {
+            if (timeoutHandle) clearTimeout(timeoutHandle);
+          });
+
+          const outputText = interaction.output_text;
+          if (outputText) {
+            const parsed = JSON.parse(outputText);
             kit = {
               ...kit,
               ...parsed,
@@ -4027,6 +4438,19 @@ ${coverTemplate.slice(0, 1400)}`;
         }
       }
 
+      // Preserve user's CV source choice; default is always Portfolio CV (main priority)
+      const preservedCvSource: CvSource =
+        job?.preparedKit?.selectedCvSource ||
+        appRecord?.preparedKit?.selectedCvSource ||
+        appRecord?.selectedCvSource ||
+        'portfolio';
+      kit.selectedCvSource = preservedCvSource;
+
+      const resolvedResumeFilename =
+        preservedCvSource === 'generated'
+          ? kit.recommendedCvFilename
+          : store.profile.activeResume?.filename || kit.recommendedCvFilename;
+
       const nowIso = new Date().toISOString();
       if (job) {
         job.preparedKit = kit;
@@ -4034,11 +4458,12 @@ ${coverTemplate.slice(0, 1400)}`;
 
       if (appRecord) {
         appRecord.preparedKit = kit;
+        appRecord.selectedCvSource = preservedCvSource;
         appRecord.personalizedCvText = kit.personalizedCvText;
         appRecord.personalizedCoverLetter = kit.personalizedCoverLetter;
         appRecord.personalizedColdEmail = kit.personalizedColdEmail;
         appRecord.tailoredCoverNote = kit.personalizedCoverLetter;
-        appRecord.resumeFilename = kit.recommendedCvFilename;
+        appRecord.resumeFilename = resolvedResumeFilename;
         appRecord.personalizedAt = nowIso;
         appRecord.updatedAt = nowIso;
         if (liveDetails.recruiterEmail && !appRecord.recruiterEmail) {
@@ -4063,8 +4488,8 @@ ${coverTemplate.slice(0, 1400)}`;
           id: `evt_${Date.now()}`,
           timestamp: nowIso,
           type: 'NOTE',
-          title: 'Tailored CV & Cover Letter recreated',
-          detail: `File: ${kit.recommendedCvFilename}`,
+          title: 'তৈরিকৃত সিভি ও কভার লেটার হালনাগাদ হয়েছে',
+          detail: `নির্বাচিত সিভি: ${resolvedResumeFilename}`,
         });
       }
 
@@ -4083,8 +4508,115 @@ ${coverTemplate.slice(0, 1400)}`;
     } catch (err: any) {
       console.error('Personalize error:', err);
       res.status(500).json({
-        error: err?.message || 'Could not recreate CV and cover letter.',
+        error: err?.message || 'সিভি এবং কভার লেটার তৈরি করা যায়নি।',
       });
+    }
+  });
+
+  app.patch('/api/applications/kit', (req, res) => {
+    try {
+      const store = loadStore();
+      const {
+        jobId,
+        applicationId,
+        selectedCvSource,
+        personalizedCvText,
+        personalizedCoverLetter,
+      } = req.body as {
+        jobId?: string;
+        applicationId?: string;
+        selectedCvSource?: CvSource;
+        personalizedCvText?: string;
+        personalizedCoverLetter?: string;
+      };
+
+      const appRecord = applicationId
+        ? store.applications.find((a) => a.id === applicationId)
+        : jobId
+          ? store.applications.find((a) => a.jobId === jobId)
+          : undefined;
+      const job = store.jobs.find((j) => j.id === (jobId || appRecord?.jobId));
+
+      if (!job && !appRecord) {
+        res.status(404).json({ error: 'চাকরি বা আবেদন খুঁজে পাওয়া যায়নি।' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const baseKit =
+        job?.preparedKit ||
+        appRecord?.preparedKit ||
+        buildTemplateApplicationKit(
+          job || {
+            id: appRecord!.jobId,
+            externalId: appRecord!.jobId,
+            title: appRecord!.jobTitle,
+            company: appRecord!.company,
+            location: appRecord!.location,
+            workMode: appRecord!.workMode,
+            roleCategory: appRecord!.roleCategory,
+            salaryMin: appRecord!.salaryMin,
+            salaryMax: appRecord!.salaryMax,
+            salaryCurrency: appRecord!.salaryCurrency || 'BDT',
+            requiredSkills: appRecord!.matchedSkills,
+            description: appRecord!.companySummary || '',
+            applyUrl: appRecord!.applyUrl,
+            source: (appRecord!.source as JobSource) || 'Imported URL',
+            easyApply: false,
+            postedAt: appRecord!.appliedAt,
+            syncedAt: nowIso,
+          },
+          store.profile,
+          appRecord?.matchedSkills || []
+        );
+
+      const nextSource: CvSource =
+        selectedCvSource === 'generated' || selectedCvSource === 'portfolio'
+          ? selectedCvSource
+          : baseKit.selectedCvSource || 'portfolio';
+
+      const updatedKit: PreparedApplicationKit = {
+        ...baseKit,
+        selectedCvSource: nextSource,
+        ...(typeof personalizedCvText === 'string' ? { personalizedCvText } : {}),
+        ...(typeof personalizedCoverLetter === 'string' ? { personalizedCoverLetter } : {}),
+        editedAt: nowIso,
+      };
+
+      const resolvedResumeFilename =
+        nextSource === 'generated'
+          ? updatedKit.recommendedCvFilename
+          : store.profile.activeResume?.filename || updatedKit.recommendedCvFilename;
+
+      if (job) {
+        job.preparedKit = updatedKit;
+      }
+
+      if (appRecord) {
+        appRecord.preparedKit = updatedKit;
+        appRecord.selectedCvSource = nextSource;
+        appRecord.resumeFilename = resolvedResumeFilename;
+        if (typeof personalizedCvText === 'string') {
+          appRecord.personalizedCvText = personalizedCvText;
+        }
+        if (typeof personalizedCoverLetter === 'string') {
+          appRecord.personalizedCoverLetter = personalizedCoverLetter;
+          appRecord.tailoredCoverNote = personalizedCoverLetter;
+        }
+        appRecord.updatedAt = nowIso;
+      }
+
+      saveStore(store);
+      const evaluatedJobs = buildEvaluatedJobs(store);
+      res.json({
+        kit: updatedKit,
+        job: job ? evaluatedJobs.find((j) => j.id === job.id) || null : null,
+        application: appRecord || null,
+        applications: store.applications,
+        jobs: evaluatedJobs,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'পরিবর্তন সেভ করা যায়নি।' });
     }
   });
 
@@ -4154,7 +4686,11 @@ ${coverTemplate.slice(0, 1400)}`;
       appliedAt: nowIso,
       updatedAt: nowIso,
       submissionMethod,
-      resumeFilename: job.preparedKit?.recommendedCvFilename || store.profile.activeResume.filename,
+      resumeFilename:
+        job.preparedKit?.selectedCvSource === 'generated'
+          ? job.preparedKit.recommendedCvFilename
+          : store.profile.activeResume.filename,
+      selectedCvSource: job.preparedKit?.selectedCvSource || 'portfolio',
       matchedSkills: evalResult.matchedSkills,
       skillMatchPct: evalResult.skillMatchPct,
       tailoredCoverNote:

@@ -97,6 +97,8 @@ export interface CandidateProfile {
   cvTemplate?: CvTemplateInfo | null;
 }
 
+export type CvSource = 'portfolio' | 'generated';
+
 export interface PreparedApplicationKit {
   recommendedCvFilename: string;
   recommendedCoverLetterFilename: string;
@@ -110,6 +112,8 @@ export interface PreparedApplicationKit {
   actionTip: string;
   generatedAt: string;
   generatedBy: 'gemini' | 'template';
+  selectedCvSource?: CvSource;
+  editedAt?: string;
 }
 
 export interface JobListing {
@@ -199,6 +203,7 @@ export interface ApplicationRecord {
   personalizedColdEmail?: string;
   personalizedAt?: string;
   preparedKit?: PreparedApplicationKit;
+  selectedCvSource?: CvSource;
   nextFollowUpAt: string | null;
   followUpCompleted: boolean;
   followUpCadenceDays?: number;
@@ -245,8 +250,16 @@ export interface PendingEmailDraft {
   subject: string;
   bodyText: string;
   applicationId?: string;
+  jobId?: string;
   summaryLines: string[];
   isEditableCompose?: boolean;
+  selectedCvSource?: CvSource;
+  portfolioCvFilename?: string;
+  portfolioCvUrl?: string;
+  generatedCvFilename?: string;
+  generatedCvText?: string;
+  coverLetterFilename?: string;
+  coverLetterText?: string;
 }
 
 export interface SyncMeta {
