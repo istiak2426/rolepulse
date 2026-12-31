@@ -27,7 +27,7 @@ import type {
   FollowUpChannel,
 } from '../types';
 import { formatCleanDomain } from '../lib/bn';
-import { getWebOnlyHref } from '../lib/webLink';
+import { buildWhatsAppUrl, getWebOnlyHref } from '../lib/webLink';
 
 interface OverviewPipelineViewProps {
   applications: ApplicationRecord[];
@@ -87,14 +87,6 @@ function isOverdue(app: ApplicationRecord): boolean {
     return false;
   }
   return new Date(app.nextFollowUpAt).getTime() < Date.now() - 6 * 3600 * 1000;
-}
-
-function buildWhatsAppUrl(phone?: string): string {
-  if (!phone) return '';
-  const digits = phone.replace(/[^+\d]/g, '').replace(/^\+/, '');
-  if (!digits) return '';
-  const normalized = digits.startsWith('01') ? `88${digits}` : digits;
-  return `https://wa.me/${normalized}`;
 }
 
 function formatShortDate(iso?: string | null): string {
@@ -190,7 +182,13 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
   }, [isFocused]);
 
   const phoneClean = (app.recruiterPhone || '').replace(/[^+\d]/g, '');
-  const waUrl = buildWhatsAppUrl(app.recruiterPhone);
+  const waText =
+    (app.followUpCount || 0) > 0
+      ? app.preparedKit?.followUpScript ||
+        `Hello ${app.recruiterName || `${app.company} HR team`}, following up on my application for ${app.jobTitle} at ${app.company}. Let me know if we can connect briefly. — Shah Istiak Shanto (+8801748008483)`
+      : app.preparedKit?.chatOrCallScript ||
+        `Hello ${app.recruiterName || `${app.company} HR team`}, I just applied for ${app.jobTitle} at ${app.company} (${app.applyUrl}). Would love to connect briefly. — Shah Istiak Shanto (+8801748008483)`;
+  const waUrl = buildWhatsAppUrl({ phone: app.recruiterPhone, text: waText });
   const companyLinkedin =
     app.companyLinkedinUrl ||
     `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(
@@ -585,17 +583,15 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           </button>
         )}
 
-        {waUrl && (
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-          >
-            <MessageSquare className="h-3.5 w-3.5" />
-            <span>WhatsApp</span>
-          </a>
-        )}
+        <a
+          href={waUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+        >
+          <MessageSquare className="h-3.5 w-3.5" />
+          <span>{phoneClean ? 'WhatsApp' : 'Send to WhatsApp'}</span>
+        </a>
 
         <a
           href={companyLinkedin}

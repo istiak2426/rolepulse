@@ -55,3 +55,17 @@ export function getOpenInBrowserLabel(url: string): string {
   }
   return 'Open Web Link';
 }
+
+/**
+ * Builds a WhatsApp link with a prefilled message.
+ * - If a phone number is provided (normalizes BD 01... -> 8801...), opens that chat directly.
+ * - If no phone number is provided, opens WhatsApp's contact picker ("Send to...") so the user
+ *   can send it to HR or to their own WhatsApp ("Message yourself").
+ */
+export function buildWhatsAppUrl(params: { phone?: string; text?: string }): string {
+  const digits = (params.phone || '').replace(/[^+\d]/g, '').replace(/^\+/, '');
+  const normalized = digits ? (digits.startsWith('01') ? `88${digits}` : digits) : '';
+  const base = normalized ? `https://wa.me/${normalized}` : 'https://wa.me/';
+  if (!params.text) return base;
+  return `${base}?text=${encodeURIComponent(params.text)}`;
+}

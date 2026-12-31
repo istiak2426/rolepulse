@@ -21,6 +21,7 @@ import {
 import type { EvaluatedJob, PreparedApplicationKit } from '../types';
 import { downloadTailoredPdf } from '../lib/pdf';
 import {
+  buildWhatsAppUrl,
   getOpenInBrowserLabel,
   getWebOnlyHref,
   isAndroidBrowser,
@@ -280,6 +281,19 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                   )}
                 </button>
                 <a
+                  href={buildWhatsAppUrl({
+                    text: `${liveJob.title} — ${liveJob.company}\nWeb Link: ${liveJob.applyUrl}${
+                      kit ? `\nCV to upload: ${kit.recommendedCvFilename}\n\n${kit.actionTip}` : ''
+                    }`,
+                  })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                >
+                  <MessageSquare className="h-3 w-3" />
+                  <span>Send to WhatsApp</span>
+                </a>
+                <a
                   href={getWebOnlyHref(liveJob.applyUrl)}
                   target="_blank"
                   rel="noreferrer"
@@ -508,23 +522,37 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
               {/* Moment 3: WhatsApp / LinkedIn DM / Phone Call Opener */}
               <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                     <MessageSquare className="h-3.5 w-3.5 text-emerald-700" />
                     <span>3. WhatsApp / LinkedIn DM / Phone Call Script (Right After Applying)</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('chat', kit.chatOrCallScript)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    {copiedKey === 'chat' ? (
-                      <Check className="h-3 w-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
-                    <span>{copiedKey === 'chat' ? 'Copied' : 'Copy'}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('chat', kit.chatOrCallScript)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {copiedKey === 'chat' ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedKey === 'chat' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <a
+                      href={buildWhatsAppUrl({
+                        phone: liveJob.recruiterPhone,
+                        text: kit.chatOrCallScript,
+                      })}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-800"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      <span>Send to WhatsApp</span>
+                    </a>
+                  </div>
                 </div>
                 <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
                   {kit.chatOrCallScript}
@@ -533,23 +561,37 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
               {/* Moment 4: Follow-Up (2 Days Later) */}
               <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                     <CalendarClock className="h-3.5 w-3.5 text-amber-700" />
                     <span>4. Follow-Up Message (2 Days Later)</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('followup', kit.followUpScript)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    {copiedKey === 'followup' ? (
-                      <Check className="h-3 w-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
-                    <span>{copiedKey === 'followup' ? 'Copied' : 'Copy'}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('followup', kit.followUpScript)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {copiedKey === 'followup' ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedKey === 'followup' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <a
+                      href={buildWhatsAppUrl({
+                        phone: liveJob.recruiterPhone,
+                        text: kit.followUpScript,
+                      })}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
                 </div>
                 <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
                   {kit.followUpScript}
