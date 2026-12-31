@@ -1455,6 +1455,11 @@ function buildTemplateApplicationKit(
     '',
     `Best regards,`,
     name,
+    ...(profile.headline?.trim() ? [profile.headline.trim()] : []),
+    `Phone: ${phone}`,
+    `Email: ${email}`,
+    `Portfolio: ${portfolio}`,
+    `LinkedIn: ${linkedin}`,
   ].join('\n');
 
   const portalPitch = isSales
@@ -4379,7 +4384,7 @@ ${coverTemplate.slice(0, 800)}`;
                   },
                   personalizedColdEmail: {
                     type: 'string',
-                    description: 'Concise 90-120 word email body to send directly to HR/recruiter.',
+                    description: 'Concise 90-120 word email body to send directly to HR/recruiter. MUST end with the full email signature including name, phone, email, portfolio URL, and LinkedIn URL.',
                   },
                   portalPitch: {
                     type: 'string',

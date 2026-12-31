@@ -9,8 +9,11 @@ import {
 } from './lib/firebase';
 import {
   buildRecruiterFollowUpDraft,
+  fetchUrlAsBase64,
   sendGmailMessage,
+  type EmailAttachment,
 } from './lib/gmail';
+import { generateTailoredPdfBase64 } from './lib/pdf';
 import type {
   ApplicationRecord,
   ApplicationStatus,
@@ -150,11 +153,56 @@ export default function App() {
   const dispatchDraftWithToken = async (draft: PendingEmailDraft, token: string) => {
     setIsSendingEmail(true);
     try {
+      const attachments: EmailAttachment[] = [];
+
+      if (draft.attachCv !== false) {
+        if (draft.selectedCvSource === 'generated' && draft.generatedCvText && draft.generatedCvFilename) {
+          const b64 = generateTailoredPdfBase64({ content: draft.generatedCvText });
+          if (b64) {
+            attachments.push({
+              filename: draft.generatedCvFilename.endsWith('.pdf')
+                ? draft.generatedCvFilename
+                : `${draft.generatedCvFilename}.pdf`,
+              mimeType: 'application/pdf',
+              base64Data: b64,
+            });
+          }
+        } else if (draft.portfolioCvUrl && draft.portfolioCvFilename) {
+          const b64 = await fetchUrlAsBase64(draft.portfolioCvUrl);
+          if (b64) {
+            attachments.push({
+              filename: draft.portfolioCvFilename.endsWith('.pdf')
+                ? draft.portfolioCvFilename
+                : `${draft.portfolioCvFilename}.pdf`,
+              mimeType: 'application/pdf',
+              base64Data: b64,
+            });
+          }
+        }
+      }
+
+      if (draft.attachCoverLetter && draft.coverLetterText && draft.coverLetterFilename) {
+        const coverB64 = generateTailoredPdfBase64({
+          content: draft.coverLetterText,
+          docTitle: draft.summaryLines[0] ? `Cover Letter — ${draft.summaryLines[0]}` : 'Cover Letter',
+        });
+        if (coverB64) {
+          attachments.push({
+            filename: draft.coverLetterFilename.endsWith('.pdf')
+              ? draft.coverLetterFilename
+              : `${draft.coverLetterFilename}.pdf`,
+            mimeType: 'application/pdf',
+            base64Data: coverB64,
+          });
+        }
+      }
+
       const result = await sendGmailMessage({
         accessToken: token,
         to: draft.recipient,
         subject: draft.subject,
         bodyText: draft.bodyText,
+        attachments,
       });
 
       await logNotificationRecord({
@@ -168,7 +216,12 @@ export default function App() {
       });
 
       setPendingEmail(null);
-      showToast('success', `${draft.recipient} ঠিকানায় ইমেইল পাঠানো হয়েছে।`);
+      showToast(
+        'success',
+        attachments.length > 0
+          ? `${draft.recipient} ঠিকানায় ${attachments.length}টি PDF সংযুক্তিসহ ইমেইল পাঠানো হয়েছে।`
+          : `${draft.recipient} ঠিকানায় ইমেইল পাঠানো হয়েছে।`
+      );
     } catch (err: any) {
       await logNotificationRecord({
         trigger: draft.trigger,
@@ -458,7 +511,9 @@ export default function App() {
   const handleSendFollowUpEmail = (app: ApplicationRecord) => {
     const draft = buildRecruiterFollowUpDraft(app, {
       fullName: profile?.fullName || 'Shah Istiak Shanto',
+      headline: profile?.headline,
       phone: profile?.phone,
+      email: profile?.notificationEmail,
       portfolioUrl: profile?.portfolioUrl,
       linkedinUrl: profile?.linkedinUrl,
     });
@@ -481,6 +536,8 @@ export default function App() {
       coverLetterFilename: app.preparedKit?.recommendedCoverLetterFilename,
       coverLetterText:
         app.preparedKit?.personalizedCoverLetter || app.personalizedCoverLetter,
+      attachCv: true,
+      attachCoverLetter: false,
     });
   };
 
@@ -685,6 +742,7 @@ export default function App() {
         applicationId={preparingTarget?.applicationId}
         alreadyApplied={preparingTarget?.alreadyApplied}
         portfolioResume={profile.activeResume}
+        profile={profile}
         onClose={() => setPreparingTarget(null)}
         onJobUpdated={(updatedJob) => {
           setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
@@ -743,6 +801,8 @@ export default function App() {
             generatedCvText,
             coverLetterFilename,
             coverLetterText,
+            attachCv: true,
+            attachCoverLetter: false,
           });
         }}
       />

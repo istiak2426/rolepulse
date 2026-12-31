@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { Check, ExternalLink, FileText, LogOut, Mail, Upload } from 'lucide-react';
 import type { CandidateProfile } from '../types';
+import { buildEmailSignature } from '../lib/gmail';
 
 interface SettingsViewProps {
   profile: CandidateProfile;
@@ -25,6 +26,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUploadResume,
 }) => {
   const [fullName, setFullName] = useState(profile.fullName);
+  const [headline, setHeadline] = useState(profile.headline || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [portfolioUrl, setPortfolioUrl] = useState(profile.portfolioUrl || '');
   const [linkedinUrl, setLinkedinUrl] = useState(profile.linkedinUrl || '');
@@ -37,6 +39,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   useEffect(() => {
     setFullName(profile.fullName);
+    setHeadline(profile.headline || '');
     setPhone(profile.phone || '');
     setPortfolioUrl(profile.portfolioUrl || '');
     setLinkedinUrl(profile.linkedinUrl || '');
@@ -50,6 +53,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       await onSaveProfile({
         fullName: fullName.trim() || profile.fullName,
+        headline: headline.trim(),
         phone: phone.trim(),
         portfolioUrl: portfolioUrl.trim(),
         linkedinUrl: linkedinUrl.trim(),
@@ -227,6 +231,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-600">
+              পদবি / শিরোনাম (সিগনেচারে দেখাবে)
+            </label>
+            <input
+              type="text"
+              value={headline}
+              onChange={(e) => setHeadline(e.target.value)}
+              placeholder="Enterprise Application Executive | Software Engineer"
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+            />
+          </div>
           <div>
             <label className="block text-xs font-medium text-slate-600">পোর্টফোলিও লিংক</label>
             <input
@@ -236,6 +252,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
+        </div>
+
+        <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+          <div className="text-[11px] font-semibold text-slate-600 mb-1">
+            ইমেইল সিগনেচার প্রিভিউ (প্রতিটি ইমেইলের শেষে যুক্ত হবে)
+          </div>
+          <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-slate-700">
+            {buildEmailSignature({
+              fullName,
+              headline,
+              phone,
+              email: profile.notificationEmail,
+              portfolioUrl,
+              linkedinUrl,
+            })}
+          </pre>
         </div>
 
         <div>

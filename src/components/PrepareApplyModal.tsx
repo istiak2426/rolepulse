@@ -21,12 +21,14 @@ import {
   Pencil,
 } from 'lucide-react';
 import type {
+  CandidateProfile,
   CvSource,
   EvaluatedJob,
   PreparedApplicationKit,
   ResumeInfo,
 } from '../types';
 import { downloadTailoredPdf } from '../lib/pdf';
+import { ensureEmailSignature } from '../lib/gmail';
 import {
   buildWhatsAppUrl,
   getOpenInBrowserLabel,
@@ -39,6 +41,7 @@ interface PrepareApplyModalProps {
   applicationId?: string;
   alreadyApplied?: boolean;
   portfolioResume: ResumeInfo | null;
+  profile: CandidateProfile;
   onClose: () => void;
   onJobUpdated: (job: EvaluatedJob) => void;
   onMarkApplied: (jobId: string) => Promise<void>;
@@ -65,6 +68,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
   applicationId,
   alreadyApplied,
   portfolioResume,
+  profile,
   onClose,
   onJobUpdated,
   onMarkApplied,
@@ -276,6 +280,17 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
   const chosenCvLabel =
     selectedCvSource === 'generated' ? 'তৈরিকৃত (Tailored) সিভি' : 'মূল পোর্টফোলিও সিভি';
+
+  const signedColdEmail = kit
+    ? ensureEmailSignature(kit.personalizedColdEmail, {
+        fullName: profile.fullName,
+        headline: profile.headline,
+        phone: profile.phone,
+        email: profile.notificationEmail,
+        portfolioUrl: profile.portfolioUrl,
+        linkedinUrl: profile.linkedinUrl,
+      })
+    : '';
 
   return (
     <div
@@ -707,7 +722,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       onClick={() =>
                         handleCopy(
                           'email',
-                          `Subject: ${kit.coldEmailSubject}\n\n${kit.personalizedColdEmail}`
+                          `Subject: ${kit.coldEmailSubject}\n\n${signedColdEmail}`
                         )
                       }
                       className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -725,7 +740,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                         onOpenEmailComposer({
                           to: liveJob.recruiterEmail || '',
                           subject: kit.coldEmailSubject,
-                          body: kit.personalizedColdEmail,
+                          body: signedColdEmail,
                           jobTitle: liveJob.title,
                           company: liveJob.company,
                           applicationId,
@@ -740,15 +755,20 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                       className="inline-flex items-center gap-1 rounded bg-blue-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
                     >
                       <Mail className="h-3 w-3" />
-                      <span>Gmail-এ খুলুন</span>
+                      <span>ইমেইল ও সিভি যাচাই করুন</span>
                     </button>
                   </div>
                 </div>
-                <div className="text-[11px] font-medium text-slate-500">
-                  বিষয়: <span className="text-slate-800">{kit.coldEmailSubject}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-medium text-slate-500">
+                    বিষয়: <span className="text-slate-800">{kit.coldEmailSubject}</span>
+                  </span>
+                  <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                    সংযুক্ত হবে: {chosenCvFilename} + সিগনেচার
+                  </span>
                 </div>
                 <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
-                  {kit.personalizedColdEmail}
+                  {signedColdEmail}
                 </p>
               </div>
 

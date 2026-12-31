@@ -260,6 +260,8 @@ export interface PendingEmailDraft {
   generatedCvText?: string;
   coverLetterFilename?: string;
   coverLetterText?: string;
+  attachCv?: boolean;
+  attachCoverLetter?: boolean;
 }
 
 export interface SyncMeta {

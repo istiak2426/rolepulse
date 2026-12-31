@@ -10,14 +10,11 @@ function isHeadingLine(line: string): boolean {
   );
 }
 
-export function downloadTailoredPdf(params: {
-  filename: string;
+function buildTailoredPdfDoc(params: {
   content: string;
   docTitle?: string;
-}): void {
-  const { filename, content, docTitle } = params;
-  if (!content.trim()) return;
-
+}): jsPDF {
+  const { content, docTitle } = params;
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -92,5 +89,26 @@ export function downloadTailoredPdf(params: {
     }
   }
 
+  return doc;
+}
+
+export function downloadTailoredPdf(params: {
+  filename: string;
+  content: string;
+  docTitle?: string;
+}): void {
+  const { filename, content, docTitle } = params;
+  if (!content.trim()) return;
+  const doc = buildTailoredPdfDoc({ content, docTitle });
   doc.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`);
+}
+
+export function generateTailoredPdfBase64(params: {
+  content: string;
+  docTitle?: string;
+}): string {
+  const doc = buildTailoredPdfDoc(params);
+  const dataUri = doc.output('datauristring');
+  const commaIdx = dataUri.indexOf(',');
+  return commaIdx >= 0 ? dataUri.slice(commaIdx + 1) : '';
 }
