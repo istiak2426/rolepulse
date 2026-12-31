@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Download, ExternalLink, Mail, Paperclip, ShieldCheck, X } from 'lucide-react';
+import {
+  Check,
+  Download,
+  ExternalLink,
+  Loader2,
+  Mail,
+  Paperclip,
+  Pencil,
+  Save,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import type { CvSource, PendingEmailDraft } from '../types';
 import { downloadTailoredPdf } from '../lib/pdf';
 
@@ -10,6 +21,7 @@ interface EmailConfirmModalProps {
   onConfirmSend: (editedDraft: PendingEmailDraft) => void;
   onConnectAndSend: (editedDraft: PendingEmailDraft) => void;
   onChangeCvSource?: (source: CvSource, draft: PendingEmailDraft) => void;
+  onSaveGeneratedCv?: (cvText: string, draft: PendingEmailDraft) => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -20,6 +32,7 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
   onConfirmSend,
   onConnectAndSend,
   onChangeCvSource,
+  onSaveGeneratedCv,
   onCancel,
 }) => {
   const [recipient, setRecipient] = useState('');
@@ -28,6 +41,10 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
   const [selectedCv, setSelectedCv] = useState<CvSource>('portfolio');
   const [attachCv, setAttachCv] = useState(true);
   const [attachCoverLetter, setAttachCoverLetter] = useState(false);
+  const [generatedCvText, setGeneratedCvText] = useState('');
+  const [isEditingCv, setIsEditingCv] = useState(false);
+  const [isSavingCv, setIsSavingCv] = useState(false);
+  const [cvSavedOk, setCvSavedOk] = useState(false);
 
   useEffect(() => {
     if (draft) {
@@ -37,10 +54,16 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
       setSelectedCv(draft.selectedCvSource || 'portfolio');
       setAttachCv(draft.attachCv !== false);
       setAttachCoverLetter(Boolean(draft.attachCoverLetter));
+      setGeneratedCvText(draft.generatedCvText || '');
+      setIsEditingCv(false);
+      setCvSavedOk(false);
     }
-  }, [draft]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.id]);
 
   if (!draft) return null;
+
+  const cvDirty = generatedCvText !== (draft.generatedCvText || '');
 
   const currentDraft: PendingEmailDraft = {
     ...draft,
@@ -50,6 +73,7 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
     selectedCvSource: selectedCv,
     attachCv,
     attachCoverLetter,
+    generatedCvText: generatedCvText || draft.generatedCvText,
   };
 
   const canSubmit = Boolean(recipient.trim() && subject.trim() && bodyText.trim());
@@ -216,22 +240,84 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
                     <span>পিডিএফ দেখুন</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
-                ) : selectedCv === 'generated' && draft.generatedCvText && draft.generatedCvFilename ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadTailoredPdf({
-                        filename: draft.generatedCvFilename!,
-                        content: draft.generatedCvText!,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline shrink-0 cursor-pointer"
-                  >
-                    <Download className="h-3 w-3" />
-                    <span>ডাউনলোড</span>
-                  </button>
+                ) : selectedCv === 'generated' && draft.generatedCvFilename ? (
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingCv((prev) => !prev)}
+                      className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline cursor-pointer"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      <span>{isEditingCv ? 'এডিটর বন্ধ' : 'সিভি এডিট'}</span>
+                    </button>
+                    {generatedCvText && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadTailoredPdf({
+                            filename: draft.generatedCvFilename!,
+                            content: generatedCvText,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>ডাউনলোড</span>
+                      </button>
+                    )}
+                  </div>
                 ) : null}
               </div>
+
+              {selectedCv === 'generated' && isEditingCv && (
+                <div className="mt-1 space-y-2 rounded-md border border-blue-200 bg-white p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-800">
+                      তৈরিকৃত সিভির লেখা এডিট করুন (এই লেখাই PDF হিসেবে সংযুক্ত হবে)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {cvSavedOk && !cvDirty && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                          <Check className="h-3 w-3" />
+                          সেভ হয়েছে
+                        </span>
+                      )}
+                      {onSaveGeneratedCv && (
+                        <button
+                          type="button"
+                          disabled={isSavingCv || !cvDirty}
+                          onClick={async () => {
+                            setIsSavingCv(true);
+                            try {
+                              const ok = await onSaveGeneratedCv(generatedCvText, currentDraft);
+                              if (ok) {
+                                setCvSavedOk(true);
+                                setTimeout(() => setCvSavedOk(false), 2000);
+                              }
+                            } finally {
+                              setIsSavingCv(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded bg-blue-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {isSavingCv ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Save className="h-3 w-3" />
+                          )}
+                          <span>{isSavingCv ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <textarea
+                    rows={8}
+                    value={generatedCvText}
+                    onChange={(e) => setGeneratedCvText(e.target.value)}
+                    className="w-full rounded border border-slate-300 bg-slate-50/40 p-2.5 font-mono text-[11px] leading-relaxed text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
           )}
 

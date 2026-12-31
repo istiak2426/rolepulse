@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   ExternalLink,
@@ -95,6 +95,22 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const editorSectionRef = useRef<HTMLDivElement | null>(null);
+  const cvTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const coverTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const openEditorSection = (target: 'cv' | 'cover') => {
+    setSection(target);
+    window.setTimeout(() => {
+      editorSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (target === 'cv') {
+        cvTextareaRef.current?.focus();
+      } else {
+        coverTextareaRef.current?.focus();
+      }
+    }, 60);
+  };
+
   useEffect(() => {
     setLiveJob(job);
     const initialKit = job?.preparedKit || null;
@@ -181,7 +197,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
       personalizedCoverLetter?: string;
     },
     flagKey: string
-  ) => {
+  ): Promise<PreparedApplicationKit | null> => {
     setIsSavingKit(true);
     setErrorMsg(null);
     try {
@@ -196,20 +212,30 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'পরিবর্তন সেভ করা যায়নি।');
-      if (data.kit) {
-        setKit(data.kit);
-        setSelectedCvSource(data.kit.selectedCvSource || 'portfolio');
-        setEditedCvText(data.kit.personalizedCvText || '');
-        setEditedCoverText(data.kit.personalizedCoverLetter || '');
+      const savedKit: PreparedApplicationKit | null = data.kit || null;
+      if (savedKit) {
+        setKit(savedKit);
+        if (patch.selectedCvSource !== undefined) {
+          setSelectedCvSource(savedKit.selectedCvSource || 'portfolio');
+        }
+        // Only sync textarea state for fields that were saved or not currently dirty
+        if (patch.personalizedCvText !== undefined || !cvDirty) {
+          setEditedCvText(savedKit.personalizedCvText || '');
+        }
+        if (patch.personalizedCoverLetter !== undefined || !coverDirty) {
+          setEditedCoverText(savedKit.personalizedCoverLetter || '');
+        }
       }
       if (data.job) {
         setLiveJob(data.job);
         onJobUpdated(data.job);
       }
       setSavedFlag(flagKey);
-      setTimeout(() => setSavedFlag((curr) => (curr === flagKey ? null : curr)), 2000);
+      setTimeout(() => setSavedFlag((curr) => (curr === flagKey ? null : curr)), 2500);
+      return savedKit;
     } catch (err: any) {
       setErrorMsg(err?.message || 'পরিবর্তন সেভ করা যায়নি।');
+      return null;
     } finally {
       setIsSavingKit(false);
     }
@@ -217,7 +243,14 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
   const handleChooseCvSource = async (source: CvSource) => {
     setSelectedCvSource(source);
-    await persistKitPatch({ selectedCvSource: source }, `source_${source}`);
+    await persistKitPatch(
+      {
+        selectedCvSource: source,
+        ...(cvDirty ? { personalizedCvText: editedCvText } : {}),
+        ...(coverDirty ? { personalizedCoverLetter: editedCoverText } : {}),
+      },
+      `source_${source}`
+    );
   };
 
   const handleCopy = async (key: string, text: string) => {
@@ -261,6 +294,16 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
   const handleMarkAppliedClick = async () => {
     setIsMarkingApplied(true);
     try {
+      if (kit && (cvDirty || coverDirty)) {
+        await persistKitPatch(
+          {
+            selectedCvSource,
+            ...(cvDirty ? { personalizedCvText: editedCvText } : {}),
+            ...(coverDirty ? { personalizedCoverLetter: editedCoverText } : {}),
+          },
+          'auto_saved'
+        );
+      }
       await onMarkApplied(liveJob.id);
       onClose();
     } finally {
@@ -570,8 +613,8 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
                       <button
                         type="button"
-                        onClick={() => setSection('cv')}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        onClick={() => openEditorSection('cv')}
+                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-800 hover:bg-blue-100 cursor-pointer"
                       >
                         <Pencil className="h-3 w-3" />
                         <span>এডিট</span>
@@ -609,7 +652,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setSection('cover')}
+                      onClick={() => openEditorSection('cover')}
                       className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <Pencil className="h-3 w-3" />
@@ -655,7 +698,10 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
           )}
 
           {/* Section Tabs */}
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+          <div
+            ref={editorSectionRef}
+            className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 scroll-mt-3"
+          >
             {(
               [
                 { id: 'guide', label: 'কী বলবেন ও লিখবেন' },
@@ -736,7 +782,17 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={async () => {
+                        if (cvDirty || coverDirty) {
+                          await persistKitPatch(
+                            {
+                              selectedCvSource,
+                              ...(cvDirty ? { personalizedCvText: editedCvText } : {}),
+                              ...(coverDirty ? { personalizedCoverLetter: editedCoverText } : {}),
+                            },
+                            'auto_saved'
+                          );
+                        }
                         onOpenEmailComposer({
                           to: liveJob.recruiterEmail || '',
                           subject: kit.coldEmailSubject,
@@ -747,11 +803,13 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                           jobId: liveJob.id,
                           selectedCvSource,
                           generatedCvFilename: kit.recommendedCvFilename,
-                          generatedCvText: editedCvText || kit.personalizedCvText,
+                          generatedCvText: cvDirty ? editedCvText : kit.personalizedCvText,
                           coverLetterFilename: kit.recommendedCoverLetterFilename,
-                          coverLetterText: editedCoverText || kit.personalizedCoverLetter,
-                        })
-                      }
+                          coverLetterText: coverDirty
+                            ? editedCoverText
+                            : kit.personalizedCoverLetter,
+                        });
+                      }}
                       className="inline-flex items-center gap-1 rounded bg-blue-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
                     >
                       <Mail className="h-3 w-3" />
@@ -929,114 +987,222 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
           )}
 
           {/* Editable Generated CV Section */}
-          {section === 'cv' && kit && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-600">
-                  এখানে তৈরিকৃত সিভির লেখা সরাসরি এডিট করে সেভ ও পিডিএফ ডাউনলোড করতে পারবেন।
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('cvtext', editedCvText)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    {copiedKey === 'cvtext' ? (
-                      <Check className="h-3 w-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
+          {section === 'cv' && (
+            kit ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="text-slate-600">
+                      তৈরিকৃত সিভির লেখা সরাসরি এডিট করে সেভ করুন (ইমেইলে ও পিডিএফে এই লেখাই যাবে)।
+                    </span>
+                    {cvDirty && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        অসংরক্ষিত পরিবর্তন
+                      </span>
                     )}
-                    <span>{copiedKey === 'cvtext' ? 'কপি হয়েছে' : 'কপি করুন'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadTailoredPdf({
-                        filename: kit.recommendedCvFilename,
-                        content: editedCvText,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Download className="h-3 w-3" />
-                    <span>পিডিএফ ডাউনলোড</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSavingKit || !cvDirty}
-                    onClick={() =>
-                      persistKitPatch({ personalizedCvText: editedCvText }, 'cv_saved')
-                    }
-                    className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
-                  >
-                    <Save className="h-3 w-3" />
-                    <span>{isSavingKit ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
-                  </button>
+                    {savedFlag === 'cv_saved' && !cvDirty && (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <Check className="h-3 w-3" />
+                        সেভ হয়েছে
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {cvDirty && (
+                      <button
+                        type="button"
+                        onClick={() => setEditedCvText(kit.personalizedCvText || '')}
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        রিসেট
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('cvtext', editedCvText)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {copiedKey === 'cvtext' ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedKey === 'cvtext' ? 'কপি হয়েছে' : 'কপি করুন'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadTailoredPdf({
+                          filename: kit.recommendedCvFilename,
+                          content: editedCvText,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>পিডিএফ ডাউনলোড</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingKit || !cvDirty}
+                      onClick={() =>
+                        persistKitPatch(
+                          { personalizedCvText: editedCvText, selectedCvSource },
+                          'cv_saved'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSavingKit ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Save className="h-3 w-3" />
+                      )}
+                      <span>{isSavingKit ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
+                    </button>
+                  </div>
                 </div>
+                <textarea
+                  ref={cvTextareaRef}
+                  rows={16}
+                  value={editedCvText}
+                  onChange={(e) => setEditedCvText(e.target.value)}
+                  placeholder="আপনার তৈরিকৃত সিভির লেখা এখানে এডিট করুন..."
+                  className="w-full rounded-lg border border-blue-300 bg-white p-4 font-mono text-[11px] leading-relaxed text-slate-800 ring-1 ring-blue-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-200 focus:outline-none"
+                />
               </div>
-              <textarea
-                rows={16}
-                value={editedCvText}
-                onChange={(e) => setEditedCvText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white p-4 font-mono text-[11px] leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
-              />
-            </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-10 text-center text-xs text-slate-600">
+                {isGeneratingKit ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin text-blue-700" />
+                    <span>তৈরিকৃত সিভি প্রস্তুত হচ্ছে...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>এখনো তৈরিকৃত সিভি তৈরি হয়নি।</span>
+                    <button
+                      type="button"
+                      onClick={handleRegenerate}
+                      className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>এখন তৈরি করুন</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )
           )}
 
           {/* Editable Cover Letter Section */}
-          {section === 'cover' && kit && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-600">
-                  এখানে কভার লেটার সরাসরি এডিট করে সেভ ও পিডিএফ ডাউনলোড করতে পারবেন।
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('covertext', editedCoverText)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    {copiedKey === 'covertext' ? (
-                      <Check className="h-3 w-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
+          {section === 'cover' && (
+            kit ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="text-slate-600">
+                      এখানে কভার লেটার সরাসরি এডিট করে সেভ ও পিডিএফ ডাউনলোড করতে পারবেন।
+                    </span>
+                    {coverDirty && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        অসংরক্ষিত পরিবর্তন
+                      </span>
                     )}
-                    <span>{copiedKey === 'covertext' ? 'কপি হয়েছে' : 'কপি করুন'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadTailoredPdf({
-                        filename: kit.recommendedCoverLetterFilename,
-                        content: editedCoverText,
-                        docTitle: `Cover Letter — ${liveJob.title} at ${liveJob.company}`,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Download className="h-3 w-3" />
-                    <span>পিডিএফ ডাউনলোড</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSavingKit || !coverDirty}
-                    onClick={() =>
-                      persistKitPatch({ personalizedCoverLetter: editedCoverText }, 'cover_saved')
-                    }
-                    className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
-                  >
-                    <Save className="h-3 w-3" />
-                    <span>{isSavingKit ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
-                  </button>
+                    {savedFlag === 'cover_saved' && !coverDirty && (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <Check className="h-3 w-3" />
+                        সেভ হয়েছে
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {coverDirty && (
+                      <button
+                        type="button"
+                        onClick={() => setEditedCoverText(kit.personalizedCoverLetter || '')}
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        রিসেট
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('covertext', editedCoverText)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {copiedKey === 'covertext' ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedKey === 'covertext' ? 'কপি হয়েছে' : 'কপি করুন'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadTailoredPdf({
+                          filename: kit.recommendedCoverLetterFilename,
+                          content: editedCoverText,
+                          docTitle: `Cover Letter — ${liveJob.title} at ${liveJob.company}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>পিডিএফ ডাউনলোড</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingKit || !coverDirty}
+                      onClick={() =>
+                        persistKitPatch(
+                          { personalizedCoverLetter: editedCoverText, selectedCvSource },
+                          'cover_saved'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSavingKit ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Save className="h-3 w-3" />
+                      )}
+                      <span>{isSavingKit ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
+                    </button>
+                  </div>
                 </div>
+                <textarea
+                  ref={coverTextareaRef}
+                  rows={14}
+                  value={editedCoverText}
+                  onChange={(e) => setEditedCoverText(e.target.value)}
+                  placeholder="আপনার কভার লেটারের লেখা এখানে এডিট করুন..."
+                  className="w-full rounded-lg border border-blue-300 bg-white p-4 font-sans text-xs leading-relaxed text-slate-800 ring-1 ring-blue-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-200 focus:outline-none"
+                />
               </div>
-              <textarea
-                rows={14}
-                value={editedCoverText}
-                onChange={(e) => setEditedCoverText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white p-4 font-sans text-xs leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
-              />
-            </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-10 text-center text-xs text-slate-600">
+                {isGeneratingKit ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin text-blue-700" />
+                    <span>কভার লেটার প্রস্তুত হচ্ছে...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>এখনো কভার লেটার তৈরি হয়নি।</span>
+                    <button
+                      type="button"
+                      onClick={handleRegenerate}
+                      className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>এখন তৈরি করুন</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )
           )}
         </div>
 

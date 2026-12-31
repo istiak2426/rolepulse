@@ -291,6 +291,51 @@ export default function App() {
     }
   };
 
+  const handleSaveEmailGeneratedCv = async (
+    cvText: string,
+    draft: PendingEmailDraft
+  ): Promise<boolean> => {
+    if (!draft.jobId && !draft.applicationId) return false;
+    try {
+      const res = await fetch('/api/applications/kit', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: draft.jobId,
+          applicationId: draft.applicationId,
+          selectedCvSource: 'generated',
+          personalizedCvText: cvText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('error', data.error || 'সিভির পরিবর্তন সেভ করা যায়নি।');
+        return false;
+      }
+      if (data.jobs) setJobs(data.jobs);
+      if (data.applications) setApplications(data.applications);
+      if (data.job) {
+        setPreparingTarget((curr) =>
+          curr && curr.job.id === data.job.id ? { ...curr, job: data.job } : curr
+        );
+      }
+      setPendingEmail((curr) =>
+        curr && curr.id === draft.id
+          ? {
+              ...curr,
+              selectedCvSource: 'generated',
+              generatedCvText: cvText,
+            }
+          : curr
+      );
+      showToast('success', 'তৈরিকৃত সিভির পরিবর্তন সেভ হয়েছে।');
+      return true;
+    } catch {
+      showToast('error', 'সিভির পরিবর্তন সেভ করা যায়নি।');
+      return false;
+    }
+  };
+
   const handleSyncJobs = async () => {
     setIsSyncing(true);
     try {
@@ -814,6 +859,7 @@ export default function App() {
         onConfirmSend={handleConfirmSendEmail}
         onConnectAndSend={handleConnectAndSendEmail}
         onChangeCvSource={handleChangeEmailCvSource}
+        onSaveGeneratedCv={handleSaveEmailGeneratedCv}
         onCancel={() => setPendingEmail(null)}
       />
 

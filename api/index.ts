@@ -182,55 +182,63 @@ const KNOWN_SKILLS = [
 ];
 
 const DEFAULT_CV_TEMPLATE_TEXT = `SHAH ISTIAK SHANTO
-Software Engineer (Node.js, SQL, Python automation) — Seeking visa sponsorship (Germany, Japan, South Korea, China & Europe)
-Dhaka, Bangladesh | +880 1748 008483 | istiak2426@gmail.com | Nationality: Bangladeshi | DOB: 20 March 1996
-Portfolio: https://shahistiakshanto.netlify.app/ | LinkedIn: https://www.linkedin.com/in/istiak2426 | GitHub: https://github.com/istiak2426
+I FIND WHAT'S SLOWING BUSINESS DOWN, AND FIX IT
++8801748008483 | istiak2426@gmail.com | Dhaka, Bangladesh | shahistiakshanto.netlify.app
 
-PROFESSIONAL PROFILE
-Software engineer with 5 years of experience in enterprise applications, SQL reporting, Python automation, and REST API integration. I work between business, editorial, and infrastructure teams: I find what is actually broken, build a clear fix, and verify that it worked. Languages: Bengali (native), English (B2), German (A1 basic user).
+HOW I WORK
+- I listen for the pain. I sit between editorial, business and infrastructure teams, and learn what is actually broken before I touch any code.
+- I translate. I explain technical findings to non-technical stakeholders in plain language, so decisions get made faster.
+- I map problems to solutions. Slow reports, repeated manual work, broken data: I turn each one into a clear, working fix.
 
-WORK EXPERIENCE
-ENTERPRISE APPLICATION EXECUTIVE | Prothom Alo, Dhaka | Mar 2024 – Present
-- Built SQL reports and Python automation for recurring business data, replacing repeated manual data work.
-- Rebuilt slow SQL reports and optimized queries to speed up reporting performance.
-- Provided application support and user access management; wrote clear documentation for stakeholders.
-- Validated production data and worked with business and infrastructure teams to restore reliable service.
+TOOLKIT
+- Data: SQL Server, MariaDB, SQL reporting, query optimization, ETL, data validation
+- Automation & software: Python, C#, JavaScript, ASP.NET, Node.js, REST APIs, Git
+- Systems: Windows Server, Linux, enterprise application support, user access management
+- Learning: Elastic/Wazuh log analysis, OAuth/OIDC, LLM-assisted workflows
 
-JUNIOR SOFTWARE ENGINEER | bdnews24.com, Dhaka | Jun 2022 – Feb 2024
-- Investigated production issues and optimized database queries.
-- Integrated REST APIs and built features for editorial workflows on a high-traffic news platform.
+PROBLEMS I'VE SOLVED
+- Slow, unreliable reports -> rebuilt SQL reports and optimized queries to improve reporting performance.
+- Repetitive manual data work -> automated recurring data transformation with Python.
+- Production data issues -> validated data and worked with business and infrastructure teams to restore reliable service.
+- Editorial teams needing tools that work -> integrated REST APIs and built features for a high-traffic news platform.
+- A national project at massive scale -> supported deployment and troubleshooting of software on 400,000+ tablets (Jonoshumari 2022).
 
-IT INTERN | Walton Digi-Tech Industries Ltd., Bangladesh | Jan 2022 – Jun 2022
-- Supported deployment and troubleshooting of enterprise software across a fleet of 400,000+ tablets (Jonoshumari 2022 national census project).
+EXPERIENCE
+ENTERPRISE APPLICATION EXECUTIVE | Prothom Alo | Mar 2024 – Present
+SQL reporting, Python automation, application support, access management, and clear documentation for stakeholders.
 
-SELECTED PROJECTS (LIVE DEMOS: shahistiakshanto.netlify.app)
-- Factory ERP — Indigo Denim: unified role-based ERP covering production, raw material stock, payroll, and financial reporting.
-- Editorial platform — Doinik Obhimot (https://doinikobhimot.vercel.app/): streamlined daily newsroom publishing workflows with structured content entry.
-- E-commerce storefront — Explore Electronics: structured catalog filtering, validated specifications, and responsive shopping flow.
+JUNIOR SOFTWARE ENGINEER | bdnews24.com | Jun 2022 – Feb 2024
+Query optimization, production issue investigation, REST API integration for editorial workflows.
 
-DIGITAL SKILLS
-- Backend & Programming: Node.js, JavaScript, Python, C#, ASP.NET, REST APIs
-- Databases & Reporting: SQL Server, MariaDB, SQL reporting, KPI and performance reports, query optimization, ETL, data validation
-- Automation & Systems: Python scripting, Windows Server, Linux, enterprise application support, user access management
-- Tools & Learning: Git, LLM-assisted analysis/querying/documentation, Elastic/Wazuh log analysis, OAuth/OIDC
+IT INTERN | Walton Digi-Tech Industries Ltd. | Jan 2022 – Jun 2022
+Enterprise software deployment and troubleshooting across a 400,000+ device fleet.
 
 EDUCATION
-- B.Sc. in Computer Science and Engineering — Bangladesh University of Business & Technology (BUBT), 2015–2019 (CGPA: 2.95/4.00)
-- Higher Secondary Certificate — Bangladesh Navy College, Dhaka, 2012–2014 (GPA: 4.80/5.00)`;
+B.SC. IN COMPUTER SCIENCE & ENGINEERING | Bangladesh University of Business & Technology (BUBT) | 2015–2019 | CGPA: 2.95/4.00
+HIGHER SECONDARY CERTIFICATE | Bangladesh Navy College, Dhaka | 2012–2014 | GPA: 4.80/5.00`;
 
-const DEFAULT_COVER_LETTER_TEMPLATE_TEXT = `Dear {{recruiterNameOrTeam}},
-
-I am writing to express my strong interest in the {{jobTitle}} position at {{company}}. I am a Software Engineer based in Dhaka, Bangladesh with 5 years of experience in enterprise applications, Node.js/Python automation, SQL query optimization, and REST API integration at Prothom Alo and bdnews24.com. I am actively seeking an international role with visa sponsorship in Germany, Japan, South Korea, China, or Europe (Languages: English B2, German A1).
-
-[Tailor 1-2 paragraphs directly addressing the company's job description, highlighted skills, and how Shanto's verified background translates to value]
-
-You can review my live projects (Factory ERP, Editorial Platform, E-commerce Storefront) at https://shahistiakshanto.netlify.app/ and LinkedIn at https://www.linkedin.com/in/istiak2426. I would welcome the opportunity to connect for a brief interview at your convenience.
-
-Best regards,
-Shah Istiak Shanto
+const DEFAULT_COVER_LETTER_TEMPLATE_TEXT = `SHAH ISTIAK SHANTO
 Dhaka, Bangladesh
-Phone: +880 1748 008483
-Email: istiak2426@gmail.com`;
+Phone: +8801748008483
+Email: istiak2426@gmail.com
+Portfolio: shahistiakshanto.netlify.app
+
+Subject: Application for the {{jobTitle}} Position at {{company}}
+
+Dear {{recruiterNameOrTeam}},
+
+I am writing to express my interest in the {{jobTitle}} position at {{company}}. With professional experience in enterprise application support, software development, SQL reporting, and Python-based automation, I believe I can contribute effectively to your team's technical and operational goals.
+
+Currently, I am working as an Enterprise Application Executive at Prothom Alo, where I focus on SQL reporting, automating recurring business data processes using Python, application support, and stakeholder coordination. Previously, I worked as a Junior Software Engineer at bdnews24.com, gaining hands-on experience in SQL query optimization, production issue investigation, and REST API integration for editorial workflows.
+
+My professional experience has helped me develop a practical approach to solving business and technical challenges. I enjoy identifying inefficient processes, improving data reliability, automating repetitive tasks, and building solutions that make everyday operations more efficient. I also have experience with Python, SQL Server, MariaDB, JavaScript, Node.js, C#, ASP.NET, REST APIs, and enterprise application environments.
+
+I hold a Bachelor of Science in Computer Science and Engineering from Bangladesh University of Business & Technology (BUBT). I am continuously expanding my technical knowledge and exploring new technologies to improve my problem-solving capabilities.
+
+I would welcome the opportunity to bring my technical skills, analytical mindset, and commitment to continuous improvement to {{company}}. Thank you for considering my application. I look forward to the opportunity to discuss how my experience and abilities align with your requirements.
+
+Sincerely,
+Shah Istiak Shanto`;
 
 function decodeHtmlEntities(input: string): string {
   if (!input) return '';
@@ -815,20 +823,20 @@ function createInitialStore(): StoreData {
   ];
 
   const defaultResume: ResumeInfo = {
-    id: 'res_shanto_europass_v3',
-    filename: 'Shah_Istiak_Shanto_CV__1__fb2de94c.pdf',
+    id: 'res_shanto_priority_v4',
+    filename: 'Shah_Istiak_Shanto_Resume__2__7ca50946.pdf',
     mimeType: 'application/pdf',
-    sizeBytes: 6140,
+    sizeBytes: 398810,
     uploadedAt: nowIso,
-    fileUrl: '/assets/aistudio/Shah_Istiak_Shanto_CV__1__fb2de94c.pdf',
+    fileUrl: '/assets/aistudio/Shah_Istiak_Shanto_Resume__2__7ca50946.pdf',
     extractedText:
-      'SHAH ISTIAK SHANTO — Europass Curriculum Vitae — Software Engineer (Node.js, SQL, Python automation). Dhaka, Bangladesh | Phone: +880 1748 008483 | Email: istiak2426@gmail.com | Website: shahistiakshanto.netlify.app | DOB: 20 March 1996 | Nationality: Bangladeshi. Seeking software engineering role with visa sponsorship (Germany, Japan, South Korea, China & Europe). 5 years experience in enterprise applications, SQL reporting, Python automation, and REST API integration. Languages: Bengali (native), English (B2), German (A1 basic user). EXPERIENCE: Enterprise Application Executive at Prothom Alo (Mar 2024 – present); Junior Software Engineer at bdnews24.com (Jun 2022 – Feb 2024); IT Intern at Walton Digi-Tech Industries Ltd. (Jan 2022 – Jun 2022, Jonoshumari 2022, 400,000+ tablets). EDUCATION: B.Sc. in CSE (BUBT, 2015–2019, CGPA 2.95/4.00); HSC Bangladesh Navy College (2012–2014, GPA 4.80/5.00). SELECTED PROJECTS: Factory ERP - Indigo Denim; Editorial platform - Doinik Obhimot (https://doinikobhimot.vercel.app/); E-commerce storefront - Explore Electronics. DIGITAL SKILLS: Node.js, JavaScript, Python, C#, ASP.NET, REST APIs, SQL Server, MariaDB, SQL reporting, KPI reports, query optimization, ETL, data validation, Windows Server, Linux, enterprise application support, user access management, Git, LLM-assisted workflows, Elastic/Wazuh log analysis, OAuth/OIDC.',
+      "SHAH ISTIAK SHANTO — I find what's slowing business down, and fix it. Dhaka, Bangladesh | Phone: +8801748008483 | Email: istiak2426@gmail.com | Website: shahistiakshanto.netlify.app. HOW I WORK: I listen for the pain (sit between editorial, business and infrastructure teams to learn what is actually broken before touching code). I translate (explain technical findings to non-technical stakeholders in plain language so decisions get made faster). I map problems to solutions (slow reports, repeated manual work, broken data turned into clear, working fixes). TOOLKIT: Data: SQL Server, MariaDB, SQL reporting, query optimization, ETL, data validation. Automation & software: Python, C#, JavaScript, ASP.NET, Node.js, REST APIs, Git. Systems: Windows Server, Linux, enterprise application support, user access management. Learning: Elastic/Wazuh log analysis, OAuth/OIDC, LLM-assisted workflows. PROBLEMS I'VE SOLVED: Rebuilt SQL reports and optimized queries for faster reporting performance; automated recurring data transformation with Python; validated production data and collaborated with business/infrastructure teams to restore reliable service; integrated REST APIs and built features for editorial teams on a high-traffic news platform; supported deployment and troubleshooting of software on 400,000+ tablets (Jonoshumari 2022). EXPERIENCE: Enterprise Application Executive at Prothom Alo (Mar 2024 – Present); Junior Software Engineer at bdnews24.com (Jun 2022 – Feb 2024); IT Intern at Walton Digi-Tech Industries Ltd. (Jan 2022 – Jun 2022). EDUCATION: B.Sc. in Computer Science & Engineering, Bangladesh University of Business & Technology (BUBT), 2015–2019, CGPA: 2.95/4.00; Higher Secondary Certificate, Bangladesh Navy College, Dhaka, 2012–2014, GPA: 4.80/5.00.",
     extractedSkills: shantoSkills,
   };
 
   const defaultCvTemplate: CvTemplateInfo = {
-    id: 'tpl_shanto_europass_v3',
-    filename: 'Shah_Istiak_Shanto_Europass_Template.txt',
+    id: 'tpl_shanto_master_v4',
+    filename: 'Shah_Istiak_Shanto_Resume_and_Cover_Letter_Master.txt',
     mimeType: 'text/plain',
     uploadedAt: nowIso,
     updatedAt: nowIso,
@@ -918,16 +926,17 @@ function loadStore(): StoreData {
       const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')) as StoreData;
       if (parsed && parsed.profile && Array.isArray(parsed.jobs)) {
         const fresh = createInitialStore();
-        // Migrate old default CV & template seamlessly to latest Europass CV (Shah_Istiak_Shanto_CV__1__fb2de94c.pdf)
+        // Migrate previous default CVs seamlessly to user's priority CV (Shah_Istiak_Shanto_Resume__2__7ca50946.pdf)
         if (
           !parsed.profile.activeResume ||
           parsed.profile.activeResume.id === 'res_shanto_pdf_1' ||
           parsed.profile.activeResume.id === 'res_shanto_pdf_2' ||
+          parsed.profile.activeResume.id === 'res_shanto_europass_v3' ||
           parsed.profile.activeResume.filename === 'Shah_Istiak_Shanto__4__07c3bc37.pdf' ||
-          parsed.profile.activeResume.filename === 'Shah_Istiak_Shanto_Resume_7ca50946.pdf'
+          parsed.profile.activeResume.filename === 'Shah_Istiak_Shanto_Resume_7ca50946.pdf' ||
+          parsed.profile.activeResume.filename === 'Shah_Istiak_Shanto_CV__1__fb2de94c.pdf'
         ) {
           parsed.profile.activeResume = fresh.profile.activeResume;
-          parsed.profile.headline = fresh.profile.headline;
           parsed.profile.skills = Array.from(
             new Set([...(parsed.profile.skills || []), ...fresh.profile.skills])
           );
@@ -935,7 +944,8 @@ function loadStore(): StoreData {
         if (
           !parsed.profile.cvTemplate ||
           parsed.profile.cvTemplate.id === 'tpl_shanto_default' ||
-          parsed.profile.cvTemplate.id === 'tpl_shanto_v2'
+          parsed.profile.cvTemplate.id === 'tpl_shanto_v2' ||
+          parsed.profile.cvTemplate.id === 'tpl_shanto_europass_v3'
         ) {
           parsed.profile.cvTemplate = fresh.profile.cvTemplate;
         }
@@ -1352,89 +1362,97 @@ function buildTemplateApplicationKit(
           : 'SQL Server, Python Automation, Node.js, REST APIs, Enterprise Application Support');
 
   const headline = isSales
-    ? `Business-Focused Technology & Operations Executive | Client Solutions, Reporting & Growth Support`
-    : `Software Engineer & Enterprise Application Executive | SQL, Python, Node.js & Systems Support`;
+    ? `I TURN BUSINESS BOTTLENECKS INTO CLEAR REPORTING, FASTER DECISIONS & GROWTH`
+    : `I FIND WHAT'S SLOWING BUSINESS DOWN, AND FIX IT`;
 
-  const profileSummary = isSales
-    ? `Results-oriented professional with 5+ years of experience at Prothom Alo, bdnews24.com, and Walton Digi-Tech Industries bridging business teams, editorial operations, and technology stakeholders. Proven at diagnosing operational pain points, turning complex business needs into clear working solutions, building KPI/performance reports, and communicating effectively with non-technical decision-makers. Ready to contribute immediately to ${job.company}'s ${job.title} goals through structured follow-through, analytical rigor, and strong client communication.`
-    : `Software engineer and enterprise application specialist with 5+ years of experience across Prothom Alo, bdnews24.com, and Walton Digi-Tech Industries specializing in SQL reporting, Python automation, Node.js/REST API integration, and production systems support. Known for diagnosing root causes quickly before acting and collaborating across business and infrastructure teams to keep critical operations reliable. Excited to contribute to ${job.company} as ${job.title}.`;
+  const taskSnippetRaw = (job.requirements || job.description || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
 
   const personalizedCvText = [
     name.toUpperCase(),
     headline,
-    `Dhaka, Bangladesh | ${phone} | ${email}`,
-    `Portfolio: ${portfolio} | LinkedIn: ${linkedin}`,
+    `${phone} | ${email} | Dhaka, Bangladesh | ${portfolio.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`,
     '',
-    'PROFESSIONAL SUMMARY',
-    profileSummary,
-    '',
-    `CORE COMPETENCIES TAILORED FOR ${job.company.toUpperCase()}`,
+    'HOW I WORK',
     isSales
-      ? `- Target Alignment: ${skillHighlight}
-- Business & Client Facing: Stakeholder discovery, plain-language problem explanation, structured reporting, cross-team coordination
-- Tools & Analytics: SQL reporting, KPI dashboards, Excel/ETL workflows, Python automation for recurring manual tasks
-- Languages: Bengali (Native), English (Professional - B2)`
-      : `- Target Alignment: ${skillHighlight}
-- Engineering & APIs: Node.js, JavaScript, Python, C#, ASP.NET, REST APIs, Git
-- Databases & Reporting: SQL Server, MariaDB, query optimization, ETL, data validation, KPI reporting
-- Systems & Support: Windows Server, Linux, enterprise application support, access management, Elastic/Wazuh basics`,
-    '',
-    'PROFESSIONAL EXPERIENCE',
-    'Enterprise Application Executive | Prothom Alo, Dhaka (Mar 2024 - Present)',
+      ? `- I listen for the pain. I sit between business, client, and operations teams to understand what actually blocks ${job.title} outcomes before recommending a solution.`
+      : `- I listen for the pain. I sit between editorial, business and infrastructure teams, and learn what is actually broken before I touch any code.`,
     isSales
-      ? '- Partner directly with business, editorial, and infrastructure stakeholders to identify bottlenecks slowing decisions and revenue workflows.'
-      : '- Built SQL reports and Python automation for recurring business data, replacing repetitive manual reporting work.',
+      ? `- I translate. I explain numbers, data, and operational findings to non-technical stakeholders and clients in plain language, so decisions get made faster.`
+      : `- I translate. I explain technical findings to non-technical stakeholders in plain language, so decisions get made faster.`,
+    `- I map problems to solutions. For ${job.company}, I bring a structured approach to ${skillHighlight} — turning bottlenecks into clear, measurable results.`,
+    '',
+    'TOOLKIT',
     isSales
-      ? '- Translate complex operational and data findings into plain-language recommendations that help leadership make faster decisions.'
-      : '- Rebuilt slow SQL reports and optimized queries to significantly improve reporting turnaround times.',
-    '- Provided enterprise application support, user access management, and clear stakeholder documentation across teams.',
+      ? `- Role Alignment (${job.company}): ${skillHighlight}
+- Data & Reporting: SQL Server, MariaDB, SQL reporting, KPI dashboards, query optimization, ETL, data validation
+- Automation & Software: Python, JavaScript, Node.js, C#, ASP.NET, REST APIs, Git
+- Systems & Coordination: Enterprise application support, stakeholder communication, user access management, Windows Server, Linux`
+      : `- Role Alignment (${job.company}): ${skillHighlight}
+- Data: SQL Server, MariaDB, SQL reporting, query optimization, ETL, data validation
+- Automation & software: Python, C#, JavaScript, ASP.NET, Node.js, REST APIs, Git
+- Systems: Windows Server, Linux, enterprise application support, user access management
+- Learning: Elastic/Wazuh log analysis, OAuth/OIDC, LLM-assisted workflows`,
     '',
-    'Junior Software Engineer | bdnews24.com, Dhaka (Jun 2022 - Feb 2024)',
+    "PROBLEMS I'VE SOLVED",
+    `- Slow, unreliable reports -> rebuilt SQL reports and optimized queries to improve reporting performance.`,
+    `- Repetitive manual data work -> automated recurring data transformation with Python.`,
+    `- Production data issues -> validated data and worked with business and infrastructure teams to restore reliable service.`,
+    `- Editorial teams needing tools that work -> integrated REST APIs and built features for a high-traffic news platform (plus Doinik Obhimot at https://doinikobhimot.vercel.app/).`,
+    `- A national project at massive scale -> supported deployment and troubleshooting of software on 400,000+ tablets (Jonoshumari 2022).`,
+    '',
+    'EXPERIENCE',
+    'ENTERPRISE APPLICATION EXECUTIVE | Prothom Alo | Mar 2024 – Present',
     isSales
-      ? '- Collaborated directly with editorial/business teams to scope, prioritize, and deliver practical workflow tools on a high-traffic platform.'
-      : '- Investigated production issues, validated data integrity, and optimized database queries for a high-traffic news platform.',
-    '- Integrated REST APIs and delivered reliable enhancements aligned with daily team goals.',
+      ? 'Stakeholder coordination, SQL/KPI reporting, Python workflow automation, application support, and clear documentation for business teams.'
+      : 'SQL reporting, Python automation, application support, access management, and clear documentation for stakeholders.',
     '',
-    'IT Intern | Walton Digi-Tech Industries Ltd., Bangladesh (Jan 2022 - Jun 2022)',
-    '- Supported enterprise deployment and frontline troubleshooting across 400,000+ tablets (Jonoshumari 2022 national census project).',
+    'JUNIOR SOFTWARE ENGINEER | bdnews24.com | Jun 2022 – Feb 2024',
+    isSales
+      ? 'Cross-team workflow support, REST API integration, production issue investigation, and query optimization for editorial operations.'
+      : 'Query optimization, production issue investigation, REST API integration for editorial workflows.',
     '',
-    'SELECTED PROJECTS',
-    `- Factory ERP (Indigo Denim): Unified fragmented spreadsheets into a role-based ERP covering production, raw material stock, payroll, and financial reporting.`,
-    `- Editorial Platform (Doinik Obhimot — https://doinikobhimot.vercel.app/): Streamlined daily newsroom publishing workflows with structured content entry.`,
-    `- E-Commerce Storefront (Explore Electronics): Improved product discovery with structured filtering, validated specifications, and responsive checkout flow.`,
+    'IT INTERN | Walton Digi-Tech Industries Ltd. | Jan 2022 – Jun 2022',
+    'Enterprise software deployment and troubleshooting across a 400,000+ device fleet.',
     '',
     'EDUCATION',
-    'B.Sc. in Computer Science & Engineering — Bangladesh University of Business & Technology (BUBT), 2015 - 2019 | CGPA: 2.95/4.00',
-    'Higher Secondary Certificate — Bangladesh Navy College, Dhaka, 2012 - 2014 | GPA: 4.80/5.00',
+    'B.SC. IN COMPUTER SCIENCE & ENGINEERING | Bangladesh University of Business & Technology (BUBT) | 2015–2019 | CGPA: 2.95/4.00',
+    'HIGHER SECONDARY CERTIFICATE | Bangladesh Navy College, Dhaka | 2012–2014 | GPA: 4.80/5.00',
   ].join('\n');
 
   const greeting = job.recruiterName
     ? `Dear ${job.recruiterName},`
-    : `Dear Hiring Team at ${job.company},`;
+    : `Dear Hiring Manager,`;
 
   const personalizedCoverLetter = [
-    `${name}`,
-    `Dhaka, Bangladesh | ${phone} | ${email}`,
-    `Portfolio: ${portfolio} | LinkedIn: ${linkedin}`,
+    name.toUpperCase(),
+    'Dhaka, Bangladesh',
+    `Phone: ${phone}`,
+    `Email: ${email}`,
+    `Portfolio: ${portfolio.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`,
+    '',
+    `Subject: Application for the ${job.title} Position at ${job.company}`,
     '',
     greeting,
     '',
-    `I am writing to express my strong interest in the ${job.title} position at ${job.company}${
-      job.location ? ` (${job.location})` : ''
-    }.${job.companyBusiness ? ` I noticed ${job.company} operates in ${job.companyBusiness}, and` : ' I'} appreciate the opportunity to bring my 5+ years of cross-functional execution experience to your team.`,
-    '',
     isSales
-      ? `At Prothom Alo and bdnews24.com, I have worked closely with business, editorial, and operations teams to listen to real pain points, structure KPI and performance reporting, and deliver solutions that speed up decision-making. Combined with my experience supporting a nationwide 400,000+ device rollout at Walton Digi-Tech, I am comfortable taking ownership, communicating clearly with stakeholders and clients, and following through consistently to hit targets.`
-      : `In my current role as Enterprise Application Executive at Prothom Alo and previously as Junior Software Engineer at bdnews24.com, I have specialized in SQL Server/MariaDB query optimization, Python workflow automation, Node.js/REST API integration, and reliable production support. Earlier at Walton Digi-Tech, I supported enterprise software deployment across 400,000+ tablets for the Jonoshumari 2022 project.`,
+      ? `I am writing to express my interest in the ${job.title} position at ${job.company}. With professional experience spanning stakeholder coordination, enterprise application support, SQL/KPI reporting, and Python-based automation, I believe I can contribute effectively to your team's business and operational goals.`
+      : `I am writing to express my interest in the ${job.title} position at ${job.company}. With professional experience in enterprise application support, software development, SQL reporting, and Python-based automation, I believe I can contribute effectively to your team's technical and operational goals.`,
     '',
-    `Key strengths I bring to ${job.title}: ${skillHighlight}. I focus on understanding the problem thoroughly before acting, communicating clearly with both technical and non-technical teams, and verifying measurable results.`,
+    `Currently, I am working as an Enterprise Application Executive at Prothom Alo, where I focus on SQL reporting, automating recurring business data processes using Python, application support, and stakeholder coordination. Previously, I worked as a Junior Software Engineer at bdnews24.com, gaining hands-on experience in SQL query optimization, production issue investigation, and REST API integration for editorial workflows.`,
     '',
-    `I have attached my updated CV for your review. I would welcome the chance to speak with you briefly about how I can contribute right away to ${job.company}.`,
+    `My professional experience has helped me develop a practical approach to solving business and technical challenges${
+      taskSnippetRaw ? ` directly relevant to ${job.company}'s focus on ${skillHighlight}` : ''
+    }. I enjoy identifying inefficient processes, improving data reliability, automating repetitive tasks, and building solutions that make everyday operations more efficient. I also have experience with Python, SQL Server, MariaDB, JavaScript, Node.js, C#, ASP.NET, REST APIs, and enterprise application environments.`,
+    '',
+    `I hold a Bachelor of Science in Computer Science and Engineering from Bangladesh University of Business & Technology (BUBT). I am continuously expanding my technical knowledge and exploring new technologies to improve my problem-solving capabilities.`,
+    '',
+    `I would welcome the opportunity to bring my analytical mindset, practical problem-solving skills, and commitment to continuous improvement to ${job.company}. Thank you for considering my application. I look forward to the opportunity to discuss how my experience and abilities align with your requirements.`,
     '',
     'Sincerely,',
     name,
-    phone,
-    email,
   ].join('\n');
 
   const coldEmailSubject = `Application: ${job.title} at ${job.company} — ${name}`;
@@ -4327,39 +4345,43 @@ export function createApiApp(): express.Express {
           const resumeTruth =
             store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT;
 
-          const prompt = `Write a concise, authentic, ready-to-upload application kit for ${store.profile.fullName}.
+          const prompt = `Update directly OVER the candidate's two MASTER BASE FILES below (Master Resume & Master Cover Letter) to tailor them specifically for the target POSITION and day-to-day TASKS.
 
-GROUNDING RULES:
-1. Only use facts from Candidate Source Truth below (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd., BUBT B.Sc. CSE, Bangladesh Navy College HSC, Indigo Denim, Doinik Obhimot [https://doinikobhimot.vercel.app/], Explore Electronics). Never invent employers, degrees, dates, or fake project names.
-2. Write in crisp, ATS-friendly professional English tailored to this role (${syntheticJob.roleCategory || 'Tech'}).
-3. Exact contact info: ${store.profile.fullName} | ${store.profile.phone || '+880 1748 008483'} | ${store.profile.notificationEmail || 'istiak2426@gmail.com'} | ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'} | ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}
+CRITICAL RULES:
+1. DO NOT invent a new generic format. Preserve the EXACT section structure and voice of BOTH master files:
+   - For personalizedCvText: keep the exact headings "HOW I WORK", "TOOLKIT", "PROBLEMS I'VE SOLVED", "EXPERIENCE", "EDUCATION". Adapt the tagline under the name, reorder/sharpen the bullets inside HOW I WORK, TOOLKIT, PROBLEMS I'VE SOLVED, and EXPERIENCE so they directly address the target position and tasks at ${syntheticJob.company}.
+   - For personalizedCoverLetter: keep the exact header block (SHAH ISTIAK SHANTO / Dhaka, Bangladesh / Phone / Email / Portfolio), the line "Subject: Application for the ${syntheticJob.title} Position at ${syntheticJob.company}", greeting ("${syntheticJob.recruiterName ? `Dear ${syntheticJob.recruiterName},` : 'Dear Hiring Manager,'}"), the exact 5-paragraph flow, and closing ("Sincerely,\\nShah Istiak Shanto"). Rewrite each paragraph smoothly over the master text to highlight how Shanto's real experience maps to the target role's actual tasks.
+2. Only use verified facts from the master files & projects (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd. / Jonoshumari 2022 400,000+ tablets, B.Sc. CSE BUBT 2015–2019 CGPA 2.95/4.00, HSC Bangladesh Navy College 2012–2014 GPA 4.80/5.00, Factory ERP - Indigo Denim, Editorial platform - Doinik Obhimot [https://doinikobhimot.vercel.app/], Explore Electronics). Never invent employers, dates, degrees, or fake projects.
+3. Exact contact info: ${store.profile.fullName} | ${store.profile.phone || '+8801748008483'} | ${store.profile.notificationEmail || 'istiak2426@gmail.com'} | ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'} | ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}.
+4. Do NOT add visa sponsorship, DOB, or German language claims unless the target job explicitly asks for international relocation.
 
-TARGET JOB:
+TARGET POSITION & TASKS:
 - Role: ${syntheticJob.title}
+- Category: ${syntheticJob.roleCategory || 'Tech'}
 - Company: ${syntheticJob.company}
 - Business: ${syntheticJob.companyBusiness || 'N/A'}
 - Location: ${syntheticJob.location}
 - Skills: ${syntheticJob.requiredSkills.join(', ')}
-- Description: ${(syntheticJob.description || '').slice(0, 1800)}
-- Requirements: ${(syntheticJob.requirements || '').slice(0, 700)}
+- Job Tasks / Description: ${(syntheticJob.description || '').slice(0, 2000)}
+- Requirements: ${(syntheticJob.requirements || '').slice(0, 900)}
 - Apply Instructions: ${(syntheticJob.applyInstructions || '').slice(0, 400)}
-- Recruiter: ${syntheticJob.recruiterName || 'Hiring Team'} (${syntheticJob.recruiterEmail || 'No email'})
+- Recruiter: ${syntheticJob.recruiterName || 'Hiring Manager'} (${syntheticJob.recruiterEmail || 'No email'})
 
-CANDIDATE SOURCE TRUTH:
-${resumeTruth.slice(0, 2200)}
+MASTER RESUME FILE (update directly over this structure & voice):
+${cvTemplate.slice(0, 3200)}
 
-CV TEMPLATE STYLE:
-${cvTemplate.slice(0, 1200)}
+MASTER COVER LETTER FILE (update directly over this structure & flow):
+${coverTemplate.slice(0, 2400)}
 
-COVER LETTER TEMPLATE STYLE:
-${coverTemplate.slice(0, 800)}`;
+ADDITIONAL VERIFIED CONTEXT:
+${resumeTruth.slice(0, 1200)}`;
 
           let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
           const aiCall = ai.interactions.create({
             model: 'gemini-3.5-flash-lite',
             input: prompt,
             system_instruction:
-              'You are a fast, precise career writer. Output valid JSON matching the requested schema immediately with crisp, grounded English text.',
+              'You tailor resumes and cover letters strictly by updating over the candidate’s exact two master files to match the target position and tasks. Output valid JSON immediately.',
             generation_config: {
               thinking_level: 'minimal',
             },
@@ -4580,12 +4602,15 @@ ${coverTemplate.slice(0, 800)}`;
           ? selectedCvSource
           : baseKit.selectedCvSource || 'portfolio';
 
+      const textEdited =
+        typeof personalizedCvText === 'string' || typeof personalizedCoverLetter === 'string';
+
       const updatedKit: PreparedApplicationKit = {
         ...baseKit,
         selectedCvSource: nextSource,
         ...(typeof personalizedCvText === 'string' ? { personalizedCvText } : {}),
         ...(typeof personalizedCoverLetter === 'string' ? { personalizedCoverLetter } : {}),
-        editedAt: nowIso,
+        ...(textEdited ? { editedAt: nowIso } : {}),
       };
 
       const resolvedResumeFilename =

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Check, ExternalLink, FileText, LogOut, Mail, Upload } from 'lucide-react';
+import { Check, ExternalLink, FileText, Loader2, LogOut, Mail, Pencil, Save, Upload } from 'lucide-react';
 import type { CandidateProfile } from '../types';
 import { buildEmailSignature } from '../lib/gmail';
 
@@ -36,6 +36,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [showTemplateEditor, setShowTemplateEditor] = useState(false);
+  const [templateTab, setTemplateTab] = useState<'resume' | 'cover'>('resume');
+  const [cvTemplateText, setCvTemplateText] = useState(profile.cvTemplate?.templateText || '');
+  const [coverTemplateText, setCoverTemplateText] = useState(
+    profile.cvTemplate?.coverLetterTemplateText || ''
+  );
+  const [isSavingTemplates, setIsSavingTemplates] = useState(false);
+  const [templateSavedNotice, setTemplateSavedNotice] = useState(false);
 
   useEffect(() => {
     setFullName(profile.fullName);
@@ -44,7 +52,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setPortfolioUrl(profile.portfolioUrl || '');
     setLinkedinUrl(profile.linkedinUrl || '');
     setFollowUpCadenceDays(profile.followUpCadenceDays ?? 2);
+    setCvTemplateText(profile.cvTemplate?.templateText || '');
+    setCoverTemplateText(profile.cvTemplate?.coverLetterTemplateText || '');
   }, [profile]);
+
+  const templatesDirty =
+    cvTemplateText !== (profile.cvTemplate?.templateText || '') ||
+    coverTemplateText !== (profile.cvTemplate?.coverLetterTemplateText || '');
+
+  const handleSaveTemplates = async () => {
+    setIsSavingTemplates(true);
+    setTemplateSavedNotice(false);
+    try {
+      await onSaveProfile({
+        cvTemplate: {
+          id: profile.cvTemplate?.id || 'tpl_shanto_master_v4',
+          filename:
+            profile.cvTemplate?.filename ||
+            'Shah_Istiak_Shanto_Resume_and_Cover_Letter_Master.txt',
+          mimeType: profile.cvTemplate?.mimeType || 'text/plain',
+          uploadedAt: profile.cvTemplate?.uploadedAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          templateText: cvTemplateText,
+          coverLetterTemplateText: coverTemplateText,
+        },
+      });
+      setTemplateSavedNotice(true);
+      setTimeout(() => setTemplateSavedNotice(false), 2500);
+    } finally {
+      setIsSavingTemplates(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,17 +205,146 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-800 hover:bg-blue-50">
-          <Upload className="h-3.5 w-3.5" />
-          <span>{isUploading ? 'আপলোড হচ্ছে...' : 'পোর্টফোলিও সিভি পরিবর্তন করুন (PDF / DOCX / TXT)'}</span>
-          <input
-            type="file"
-            accept=".pdf,.txt,.md,.doc,.docx"
-            onChange={handleFileChange}
-            disabled={isUploading}
-            className="hidden"
-          />
-        </label>
+        <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText className="h-4 w-4 shrink-0 text-slate-500" />
+            <div className="min-w-0">
+              <div className="text-[10px] font-medium text-slate-500">
+                মূল কভার লেটার টেমপ্লেট (প্রতিটি চাকরির পদ ও কাজ অনুযায়ী আপডেট হয়)
+              </div>
+              <div className="truncate font-mono text-xs font-medium text-slate-900">
+                SHAH_ISTIAK_SHANTO_cover_letter_e220c36b.pdf
+              </div>
+            </div>
+          </div>
+          <a
+            href="/assets/aistudio/SHAH_ISTIAK_SHANTO_cover_letter_e220c36b.pdf"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0"
+          >
+            <span>পিডিএফ খুলুন</span>
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-800 hover:bg-blue-50">
+            <Upload className="h-3.5 w-3.5" />
+            <span>{isUploading ? 'আপলোড হচ্ছে...' : 'পোর্টফোলিও সিভি পরিবর্তন করুন (PDF / DOCX / TXT)'}</span>
+            <input
+              type="file"
+              accept=".pdf,.txt,.md,.doc,.docx"
+              onChange={handleFileChange}
+              disabled={isUploading}
+              className="hidden"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowTemplateEditor((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-800 hover:bg-blue-50 cursor-pointer"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>
+              {showTemplateEditor ? 'টেমপ্লেট এডিটর বন্ধ করুন' : 'মূল সিভি ও কভার লেটার এডিট করুন'}
+            </span>
+          </button>
+        </div>
+
+        {showTemplateEditor && (
+          <div className="rounded-md border border-blue-200 bg-white p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setTemplateTab('resume')}
+                  className={`rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                    templateTab === 'resume'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  মূল সিভি টেমপ্লেট
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTemplateTab('cover')}
+                  className={`rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                    templateTab === 'cover'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  মূল কভার লেটার টেমপ্লেট
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {templateSavedNotice && !templatesDirty && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                    <Check className="h-3.5 w-3.5" />
+                    সেভ হয়েছে
+                  </span>
+                )}
+                {templatesDirty && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCvTemplateText(profile.cvTemplate?.templateText || '');
+                      setCoverTemplateText(profile.cvTemplate?.coverLetterTemplateText || '');
+                    }}
+                    className="rounded border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    রিসেট
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isSavingTemplates || !templatesDirty}
+                  onClick={handleSaveTemplates}
+                  className="inline-flex items-center gap-1 rounded bg-blue-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                >
+                  {isSavingTemplates ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Save className="h-3 w-3" />
+                  )}
+                  <span>{isSavingTemplates ? 'সেভ হচ্ছে...' : 'টেমপ্লেট সেভ করুন'}</span>
+                </button>
+              </div>
+            </div>
+
+            {templateTab === 'resume' ? (
+              <div className="space-y-1.5">
+                <p className="text-[11px] text-slate-600">
+                  প্রতিটি নতুন চাকরির জন্য এই মূল সিভির কাঠামোর ওপর ভিত্তি করেই তৈরিকৃত সিভি আপডেট হবে।
+                </p>
+                <textarea
+                  rows={14}
+                  value={cvTemplateText}
+                  onChange={(e) => setCvTemplateText(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 bg-slate-50/40 p-3 font-mono text-[11px] leading-relaxed text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-[11px] text-slate-600">
+                  প্রতিটি চাকরির জন্য এই মূল কভার লেটারের ওপর ভিত্তি করেই পদ ও কাজ অনুযায়ী আপডেট হবে।
+                  প্লেইসহোল্ডার: <code className="font-mono text-[10px]">{'{{jobTitle}}'}</code>,{' '}
+                  <code className="font-mono text-[10px]">{'{{company}}'}</code>,{' '}
+                  <code className="font-mono text-[10px]">{'{{recruiterNameOrTeam}}'}</code>
+                </p>
+                <textarea
+                  rows={14}
+                  value={coverTemplateText}
+                  onChange={(e) => setCoverTemplateText(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 bg-slate-50/40 p-3 font-sans text-xs leading-relaxed text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Contact Info / Email Signature */}

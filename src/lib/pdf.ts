@@ -5,8 +5,8 @@ function isHeadingLine(line: string): boolean {
   if (!t || t.length > 64) return false;
   if (t.startsWith('-') || t.startsWith('•')) return false;
   return (
-    /^[A-Z][A-Z\s&/().-]{3,}$/.test(t) ||
-    /^(PROFESSIONAL SUMMARY|CORE COMPETENCIES|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|EDUCATION|SELECTED PROJECTS|SKILLS|ACHIEVEMENTS)/i.test(t)
+    /^[A-Z][A-Z\s&/().'-]{3,}$/.test(t) ||
+    /^(HOW I WORK|TOOLKIT|PROBLEMS I'VE SOLVED|PROFESSIONAL SUMMARY|CORE COMPETENCIES|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|EXPERIENCE|EDUCATION|SELECTED PROJECTS|SKILLS|ACHIEVEMENTS)/i.test(t)
   );
 }
 
@@ -73,12 +73,14 @@ function buildTailoredPdfDoc(params: {
       continue;
     }
 
+    const isSubjectLine = /^Subject:/i.test(trimmed);
     const isRoleLine =
-      trimmed.includes(' | ') &&
-      (trimmed.includes('202') || trimmed.includes('Present') || trimmed.includes('Dhaka'));
+      isSubjectLine ||
+      (trimmed.includes(' | ') &&
+        (trimmed.includes('202') || trimmed.includes('Present') || trimmed.includes('Dhaka')));
 
     doc.setFont('helvetica', isRoleLine ? 'bold' : 'normal');
-    doc.setFontSize(isRoleLine ? 9.8 : 9.4);
+    doc.setFontSize(isSubjectLine ? 10 : isRoleLine ? 9.8 : 9.4);
     doc.setTextColor(isRoleLine ? 15 : 30, isRoleLine ? 23 : 41, isRoleLine ? 42 : 59);
 
     const wrapped = doc.splitTextToSize(trimmed, maxWidth);
