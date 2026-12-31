@@ -27,6 +27,7 @@ import type {
   FollowUpChannel,
 } from '../types';
 import { formatCleanDomain } from '../lib/bn';
+import { getWebOnlyHref } from '../lib/webLink';
 
 interface OverviewPipelineViewProps {
   applications: ApplicationRecord[];
@@ -322,7 +323,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
             )}
             <span className="text-slate-300">·</span>
             <a
-              href={app.applyUrl}
+              href={getWebOnlyHref(app.applyUrl)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-mono text-[11px] text-blue-700 hover:underline"

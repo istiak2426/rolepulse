@@ -20,6 +20,11 @@ import {
 } from 'lucide-react';
 import type { EvaluatedJob, PreparedApplicationKit } from '../types';
 import { downloadTailoredPdf } from '../lib/pdf';
+import {
+  getOpenInBrowserLabel,
+  getWebOnlyHref,
+  isAndroidBrowser,
+} from '../lib/webLink';
 
 interface PrepareApplyModalProps {
   job: EvaluatedJob | null;
@@ -205,11 +210,56 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {/* Exact Job Link Box (Fixes Bdjobs Mobile App Hijack) */}
+          {/* Before You Click — Specific Pre-Click Suggestion */}
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 space-y-2.5">
+            <div className="text-xs font-semibold text-amber-950">
+              Before you click the web link — do these 3 quick steps:
+            </div>
+            <ol className="space-y-1.5 text-xs text-amber-950/90">
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-bold text-amber-950">
+                  1
+                </span>
+                <span>
+                  {kit ? (
+                    <>
+                      Download{' '}
+                      <strong className="font-mono text-[11px]">{kit.recommendedCvFilename}</strong>{' '}
+                      below so you upload the CV tailored for <strong>{liveJob.company}</strong>.
+                    </>
+                  ) : (
+                    <>Wait a moment while your tailored CV &amp; cover letter are recreated below.</>
+                  )}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-bold text-amber-950">
+                  2
+                </span>
+                <span>
+                  {kit?.actionTip ||
+                    (liveJob.applyInstructions
+                      ? `Follow this job rule: ${liveJob.applyInstructions.slice(0, 140)}`
+                      : `Copy the portal pitch & direct message from the "What to Say & Write" tab below.`)}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-bold text-amber-950">
+                  3
+                </span>
+                <span>
+                  Click <strong>{getOpenInBrowserLabel(liveJob.applyUrl)}</strong> below to open the
+                  exact web page in your browser{isAndroidBrowser() && isBdjobs ? ' (bypasses the Bdjobs app)' : ''}.
+                </span>
+              </li>
+            </ol>
+          </div>
+
+          {/* Exact Job Link Box (Forces Web Browser, Not Mobile App) */}
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Exact Job URL
+                Exact Web URL
               </span>
               <div className="flex items-center gap-1.5">
                 <button
@@ -230,12 +280,12 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
                   )}
                 </button>
                 <a
-                  href={liveJob.applyUrl}
+                  href={getWebOnlyHref(liveJob.applyUrl)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 rounded bg-slate-900 px-3 py-1 text-[11px] font-medium text-white hover:bg-slate-800"
                 >
-                  <span>Open</span>
+                  <span>{getOpenInBrowserLabel(liveJob.applyUrl)}</span>
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
@@ -244,11 +294,11 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
               {liveJob.applyUrl}
             </div>
             {isBdjobs && (
-              <p className="text-[11px] text-amber-800">
-                <strong>Why Bdjobs opens the app:</strong> Bdjobs forces Android phones to open its
-                app instead of the exact web page. If the app shows the wrong screen, tap{' '}
-                <strong>Copy Exact URL</strong> above and paste it into Chrome, or view the full
-                circular right here in the <strong>Full Job Circular</strong> tab.
+              <p className="text-[11px] text-slate-600">
+                <strong>Tip:</strong> On Android, the button above forces <strong>Chrome</strong> so
+                it won&apos;t open the Bdjobs mobile app. If your phone still switches to the app,
+                tap <strong>Copy Exact URL</strong> and paste it into Chrome&apos;s address bar, or
+                read the full circular right here under <strong>Full Job Circular</strong>.
               </p>
             )}
           </div>
@@ -640,12 +690,12 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
           <div className="flex items-center gap-2">
             <a
-              href={liveJob.applyUrl}
+              href={getWebOnlyHref(liveJob.applyUrl)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
             >
-              <span>Open Job Page</span>
+              <span>{getOpenInBrowserLabel(liveJob.applyUrl)}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
 

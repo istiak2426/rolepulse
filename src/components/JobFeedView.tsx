@@ -354,17 +354,16 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Exact URL row (fixes Bdjobs app hijack confusion) */}
+                  {/* Exact URL row — opens pre-click suggestion before launching browser web link */}
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
-                    <a
-                      href={job.applyUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={job.applyUrl}
-                      className="max-w-md truncate font-mono text-blue-700 hover:underline"
+                    <button
+                      type="button"
+                      onClick={() => onPrepareJob(job)}
+                      title={`See what to do before opening ${job.applyUrl}`}
+                      className="max-w-md truncate font-mono text-left text-blue-700 hover:underline cursor-pointer"
                     >
                       {job.applyUrl}
-                    </a>
+                    </button>
                     <button
                       type="button"
                       onClick={async () => {
@@ -412,15 +411,14 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={job.applyUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                  <button
+                    type="button"
+                    onClick={() => onPrepareJob(job)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                   >
-                    <span>Open</span>
+                    <span>Web Link</span>
                     <ExternalLink className="h-3 w-3" />
-                  </a>
+                  </button>
 
                   {job.alreadyApplied && job.applicationId ? (
                     <button
