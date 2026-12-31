@@ -10,16 +10,18 @@ import {
   Building2,
   ArrowRight,
   Loader2,
+  Copy,
+  Check,
+  Sparkles,
 } from 'lucide-react';
 import type { EvaluatedJob, RoleCategory, SyncMeta } from '../types';
-import { formatCleanDomain } from '../lib/bn';
 
 interface JobFeedViewProps {
   jobs: EvaluatedJob[];
   syncMeta: SyncMeta;
   isSyncing: boolean;
   isApplyingJobId: string | null;
-  onApplySingle: (jobId: string) => Promise<void>;
+  onPrepareJob: (job: EvaluatedJob) => void;
   onGoToFollowUp: (applicationId: string) => void;
   onImportJob: (payload: {
     applyUrl: string;
@@ -56,13 +58,14 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
   syncMeta,
   isSyncing,
   isApplyingJobId,
-  onApplySingle,
+  onPrepareJob,
   onGoToFollowUp,
   onImportJob,
 }) => {
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('ALL');
   const [searchText, setSearchText] = useState('');
   const [showAddLink, setShowAddLink] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [importUrl, setImportUrl] = useState('');
   const [importTitle, setImportTitle] = useState('');
@@ -287,9 +290,9 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
       {/* Subtle helper line */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
         <span>
-          Click <strong className="font-semibold text-slate-700">Applied</strong> after applying
-          to automatically pull company & recruiter contact info and move it to{' '}
-          <strong className="font-semibold text-slate-700">Follow-Up</strong>.
+          Click <strong className="font-semibold text-slate-700">Prepare &amp; Apply</strong> to
+          read the full circular, recreate your tailored CV PDF, cover letter, and exact scripts —
+          then move it to <strong className="font-semibold text-slate-700">Follow-Up</strong>.
         </span>
         {syncMeta.lastSyncedAt && (
           <span className="font-mono">
@@ -349,10 +352,45 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     <span className="font-mono text-slate-700">
                       {formatSimpleSalary(job.salaryMin, job.salaryMax, job.salaryCurrency)}
                     </span>
-                    <span className="text-slate-300">·</span>
-                    <span className="font-mono text-[11px] text-slate-500">
-                      {formatCleanDomain(job.applyUrl)}
-                    </span>
+                  </div>
+
+                  {/* Exact URL row (fixes Bdjobs app hijack confusion) */}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                    <a
+                      href={job.applyUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={job.applyUrl}
+                      className="max-w-md truncate font-mono text-blue-700 hover:underline"
+                    >
+                      {job.applyUrl}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(job.applyUrl);
+                        setCopiedId(job.id);
+                        setTimeout(() => setCopiedId((c) => (c === job.id ? null : c)), 1600);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      {copiedId === job.id ? (
+                        <>
+                          <Check className="h-2.5 w-2.5 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-2.5 w-2.5" />
+                          <span>Copy URL</span>
+                        </>
+                      )}
+                    </button>
+                    {job.preparedKit && (
+                      <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                        CV & Letter Ready
+                      </span>
+                    )}
                   </div>
 
                   {(job.recruiterEmail || job.recruiterPhone) && (
@@ -378,7 +416,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     href={job.applyUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                   >
                     <span>Open</span>
                     <ExternalLink className="h-3 w-3" />
@@ -398,16 +436,19 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => onApplySingle(job.id)}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => onPrepareJob(job)}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       {isBusy ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>Getting Info...</span>
+                          <span>Saving...</span>
                         </>
                       ) : (
-                        <span>Applied</span>
+                        <>
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>Prepare &amp; Apply</span>
+                        </>
                       )}
                     </button>
                   )}

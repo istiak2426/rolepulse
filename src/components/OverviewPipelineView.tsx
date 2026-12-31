@@ -18,6 +18,8 @@ import {
   Pencil,
   Save,
   X,
+  FileText,
+  Sparkles,
 } from 'lucide-react';
 import type {
   ApplicationRecord,
@@ -45,6 +47,7 @@ interface OverviewPipelineViewProps {
     nextFollowUpDays: number
   ) => Promise<void>;
   onSendFollowUpEmail: (app: ApplicationRecord) => void;
+  onOpenPrepareKit: (app: ApplicationRecord) => void;
   onDeleteApplication: (id: string) => Promise<void>;
   onNavigateToJobs: () => void;
 }
@@ -136,6 +139,7 @@ interface ChasingCardProps {
     nextFollowUpDays: number
   ) => Promise<void>;
   onSendFollowUpEmail: (app: ApplicationRecord) => void;
+  onOpenPrepareKit: (app: ApplicationRecord) => void;
   onDeleteApplication: (id: string) => Promise<void>;
 }
 
@@ -147,6 +151,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
   onEnrichApplication,
   onLogFollowUp,
   onSendFollowUpEmail,
+  onOpenPrepareKit,
   onDeleteApplication,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -325,6 +330,15 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
               <span>{formatCleanDomain(app.applyUrl)}</span>
               <ExternalLink className="h-2.5 w-2.5" />
             </a>
+            {app.resumeFilename && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500">
+                  <FileText className="h-3 w-3" />
+                  <span className="max-w-[220px] truncate">{app.resumeFilename}</span>
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -535,6 +549,15 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
+          onClick={() => onOpenPrepareKit(app)}
+          className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 cursor-pointer"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-blue-700" />
+          <span>CV &amp; Scripts</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => onSendFollowUpEmail(app)}
           className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 cursor-pointer"
         >
@@ -712,6 +735,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
   onEnrichApplication,
   onLogFollowUp,
   onSendFollowUpEmail,
+  onOpenPrepareKit,
   onDeleteApplication,
   onNavigateToJobs,
 }) => {
@@ -897,6 +921,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
               onEnrichApplication={onEnrichApplication}
               onLogFollowUp={onLogFollowUp}
               onSendFollowUpEmail={onSendFollowUpEmail}
+              onOpenPrepareKit={onOpenPrepareKit}
               onDeleteApplication={onDeleteApplication}
             />
           ))}

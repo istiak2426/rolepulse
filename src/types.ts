@@ -97,6 +97,21 @@ export interface CandidateProfile {
   cvTemplate?: CvTemplateInfo | null;
 }
 
+export interface PreparedApplicationKit {
+  recommendedCvFilename: string;
+  recommendedCoverLetterFilename: string;
+  personalizedCvText: string;
+  personalizedCoverLetter: string;
+  personalizedColdEmail: string;
+  coldEmailSubject: string;
+  portalPitch: string;
+  chatOrCallScript: string;
+  followUpScript: string;
+  actionTip: string;
+  generatedAt: string;
+  generatedBy: 'gemini' | 'template';
+}
+
 export interface JobListing {
   id: string;
   externalId: string;
@@ -122,8 +137,13 @@ export interface JobListing {
   recruiterPhone?: string;
   companyWebsite?: string;
   companyAddress?: string;
+  companyBusiness?: string;
   companyLinkedinUrl?: string;
   recruiterLinkedinUrl?: string;
+  deadline?: string;
+  requirements?: string;
+  applyInstructions?: string;
+  preparedKit?: PreparedApplicationKit;
 }
 
 export interface JobEvaluation {
@@ -178,6 +198,7 @@ export interface ApplicationRecord {
   personalizedCoverLetter?: string;
   personalizedColdEmail?: string;
   personalizedAt?: string;
+  preparedKit?: PreparedApplicationKit;
   nextFollowUpAt: string | null;
   followUpCompleted: boolean;
   followUpCadenceDays?: number;

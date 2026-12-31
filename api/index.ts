@@ -17,6 +17,7 @@ import type {
   JobRegion,
   JobSource,
   NotificationRecord,
+  PreparedApplicationKit,
   ResumeInfo,
   RoleCategory,
   SyncMeta,
@@ -1299,7 +1300,338 @@ function extractCompanyWebsiteFromHtml(html: string, jobUrl: string): string | u
   return undefined;
 }
 
+function stripHtmlClean(input: string): string {
+  return cleanMojibake(
+    input
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|li|div|h\d)>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '- ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n\s*\n+/g, '\n')
+      .trim()
+  );
+}
+
+function buildFilenamePart(raw: string, fallback: string, maxLen = 24): string {
+  const cleaned = raw
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen)
+    .replace(/_+$/g, '');
+  return cleaned || fallback;
+}
+
+function buildTemplateApplicationKit(
+  job: JobListing,
+  profile: CandidateProfile,
+  matchedSkills: string[]
+): PreparedApplicationKit {
+  const name = profile.fullName || 'Shah Istiak Shanto';
+  const phone = profile.phone || '+880 1748 008483';
+  const email = profile.notificationEmail || 'istiak2426@gmail.com';
+  const portfolio = profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/';
+  const linkedin = profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426';
+  const companyPart = buildFilenamePart(job.company, 'Company', 22);
+  const rolePart = buildFilenamePart(job.title, 'Role', 26);
+  const namePart = buildFilenamePart(name, 'Shah_Istiak_Shanto', 24);
+  const isSales = job.roleCategory === 'Sales & Marketing';
+  const skillHighlight =
+    matchedSkills.length > 0
+      ? matchedSkills.slice(0, 6).join(', ')
+      : job.requiredSkills.slice(0, 6).join(', ') ||
+        (isSales
+          ? 'Client Relationship Management, Data-Driven Sales Reporting, Stakeholder Communication, Business Process Analysis'
+          : 'SQL Server, Python Automation, Node.js, REST APIs, Enterprise Application Support');
+
+  const headline = isSales
+    ? `Business-Focused Technology & Operations Executive | Client Solutions, Reporting & Growth Support`
+    : `Software Engineer & Enterprise Application Executive | SQL, Python, Node.js & Systems Support`;
+
+  const profileSummary = isSales
+    ? `Results-oriented professional with 5+ years of experience at Prothom Alo, bdnews24.com, and Walton Digi-Tech Industries bridging business teams, editorial operations, and technology stakeholders. Proven at diagnosing operational pain points, turning complex business needs into clear working solutions, building KPI/performance reports, and communicating effectively with non-technical decision-makers. Ready to contribute immediately to ${job.company}'s ${job.title} goals through structured follow-through, analytical rigor, and strong client communication.`
+    : `Software engineer and enterprise application specialist with 5+ years of experience across Prothom Alo, bdnews24.com, and Walton Digi-Tech Industries specializing in SQL reporting, Python automation, Node.js/REST API integration, and production systems support. Known for diagnosing root causes quickly before acting and collaborating across business and infrastructure teams to keep critical operations reliable. Excited to contribute to ${job.company} as ${job.title}.`;
+
+  const personalizedCvText = [
+    name.toUpperCase(),
+    headline,
+    `Dhaka, Bangladesh | ${phone} | ${email}`,
+    `Portfolio: ${portfolio} | LinkedIn: ${linkedin}`,
+    '',
+    'PROFESSIONAL SUMMARY',
+    profileSummary,
+    '',
+    `CORE COMPETENCIES TAILORED FOR ${job.company.toUpperCase()}`,
+    isSales
+      ? `- Target Alignment: ${skillHighlight}
+- Business & Client Facing: Stakeholder discovery, plain-language problem explanation, structured reporting, cross-team coordination
+- Tools & Analytics: SQL reporting, KPI dashboards, Excel/ETL workflows, Python automation for recurring manual tasks
+- Languages: Bengali (Native), English (Professional - B2)`
+      : `- Target Alignment: ${skillHighlight}
+- Engineering & APIs: Node.js, JavaScript, Python, C#, ASP.NET, REST APIs, Git
+- Databases & Reporting: SQL Server, MariaDB, query optimization, ETL, data validation, KPI reporting
+- Systems & Support: Windows Server, Linux, enterprise application support, access management, Elastic/Wazuh basics`,
+    '',
+    'PROFESSIONAL EXPERIENCE',
+    'Enterprise Application Executive | Prothom Alo, Dhaka (Mar 2024 - Present)',
+    isSales
+      ? '- Partner directly with business, editorial, and infrastructure stakeholders to identify bottlenecks slowing decisions and revenue workflows.'
+      : '- Built SQL reports and Python automation for recurring business data, replacing repetitive manual reporting work.',
+    isSales
+      ? '- Translate complex operational and data findings into plain-language recommendations that help leadership make faster decisions.'
+      : '- Rebuilt slow SQL reports and optimized queries to significantly improve reporting turnaround times.',
+    '- Provided enterprise application support, user access management, and clear stakeholder documentation across teams.',
+    '',
+    'Junior Software Engineer | bdnews24.com, Dhaka (Jun 2022 - Feb 2024)',
+    isSales
+      ? '- Collaborated directly with editorial/business teams to scope, prioritize, and deliver practical workflow tools on a high-traffic platform.'
+      : '- Investigated production issues, validated data integrity, and optimized database queries for a high-traffic news platform.',
+    '- Integrated REST APIs and delivered reliable enhancements aligned with daily team goals.',
+    '',
+    'IT Intern | Walton Digi-Tech Industries Ltd., Bangladesh (Jan 2022 - Jun 2022)',
+    '- Supported enterprise deployment and frontline troubleshooting across 400,000+ tablets (Jonoshumari 2022 national census project).',
+    '',
+    'SELECTED PROJECTS',
+    `- Factory ERP (Indigo Denim): Unified fragmented spreadsheets into a role-based ERP covering production, raw material stock, payroll, and financial reporting.`,
+    `- Editorial Platform (Doinik Dhaboni): Streamlined daily newsroom publishing workflows with structured content entry.`,
+    `- E-Commerce Storefront (Explore Electronics): Improved product discovery with structured filtering, validated specifications, and responsive checkout flow.`,
+    '',
+    'EDUCATION',
+    'B.Sc. in Computer Science & Engineering — Bangladesh University of Business & Technology (BUBT), 2015 - 2019 | CGPA: 2.95/4.00',
+    'Higher Secondary Certificate — Bangladesh Navy College, Dhaka, 2012 - 2014 | GPA: 4.80/5.00',
+  ].join('\n');
+
+  const greeting = job.recruiterName
+    ? `Dear ${job.recruiterName},`
+    : `Dear Hiring Team at ${job.company},`;
+
+  const personalizedCoverLetter = [
+    `${name}`,
+    `Dhaka, Bangladesh | ${phone} | ${email}`,
+    `Portfolio: ${portfolio} | LinkedIn: ${linkedin}`,
+    '',
+    greeting,
+    '',
+    `I am writing to express my strong interest in the ${job.title} position at ${job.company}${
+      job.location ? ` (${job.location})` : ''
+    }.${job.companyBusiness ? ` I noticed ${job.company} operates in ${job.companyBusiness}, and` : ' I'} appreciate the opportunity to bring my 5+ years of cross-functional execution experience to your team.`,
+    '',
+    isSales
+      ? `At Prothom Alo and bdnews24.com, I have worked closely with business, editorial, and operations teams to listen to real pain points, structure KPI and performance reporting, and deliver solutions that speed up decision-making. Combined with my experience supporting a nationwide 400,000+ device rollout at Walton Digi-Tech, I am comfortable taking ownership, communicating clearly with stakeholders and clients, and following through consistently to hit targets.`
+      : `In my current role as Enterprise Application Executive at Prothom Alo and previously as Junior Software Engineer at bdnews24.com, I have specialized in SQL Server/MariaDB query optimization, Python workflow automation, Node.js/REST API integration, and reliable production support. Earlier at Walton Digi-Tech, I supported enterprise software deployment across 400,000+ tablets for the Jonoshumari 2022 project.`,
+    '',
+    `Key strengths I bring to ${job.title}: ${skillHighlight}. I focus on understanding the problem thoroughly before acting, communicating clearly with both technical and non-technical teams, and verifying measurable results.`,
+    '',
+    `I have attached my tailored CV (${namePart}_CV_${companyPart}_${rolePart}.pdf) for your review. I would welcome the chance to speak with you briefly about how I can contribute right away to ${job.company}.`,
+    '',
+    'Sincerely,',
+    name,
+    phone,
+    email,
+  ].join('\n');
+
+  const coldEmailSubject = `Application: ${job.title} at ${job.company} — ${name}`;
+  const personalizedColdEmail = [
+    greeting,
+    '',
+    `I hope you are having a great week. I just applied for the ${job.title} role at ${job.company} and wanted to share my tailored CV briefly.`,
+    '',
+    isSales
+      ? `I bring 5+ years of experience working between business and tech teams at Prothom Alo, bdnews24.com, and Walton Digi-Tech — turning operational bottlenecks into clear reporting, faster decisions, and reliable execution.`
+      : `I bring 5+ years of experience across Prothom Alo, bdnews24.com, and Walton Digi-Tech in SQL reporting, Python automation, Node.js/REST APIs, and enterprise systems support.`,
+    '',
+    `Relevant fit: ${skillHighlight}.`,
+    `Portfolio: ${portfolio} | LinkedIn: ${linkedin}`,
+    `Direct Phone: ${phone}`,
+    '',
+    `Would you be open to a quick 10-minute call this week?`,
+    '',
+    `Best regards,`,
+    name,
+  ].join('\n');
+
+  const portalPitch = isSales
+    ? `I bring 5+ years at Prothom Alo, bdnews24.com, and Walton Digi-Tech collaborating directly with business stakeholders, solving operational bottlenecks, and driving structured execution using data and clear communication. I am eager to contribute to ${job.company}'s ${job.title} targets immediately.`
+    : `With 5+ years at Prothom Alo, bdnews24.com, and Walton Digi-Tech, I specialize in ${skillHighlight}, resolving production issues fast, and keeping enterprise workflows reliable. I am excited to add immediate value to ${job.company} as ${job.title}.`;
+
+  const chatOrCallScript = `Hi ${job.recruiterName || `${job.company} HR team`}, this is ${name}. I just applied for the ${job.title} role at ${job.company}. I have 5+ years of experience at Prothom Alo, bdnews24.com, and Walton Digi-Tech (${isSales ? 'stakeholder coordination, reporting & problem-solving' : skillHighlight}). Is there a quick 5-minute window to discuss how I can help your team? My CV & portfolio: ${portfolio} | ${phone}`;
+
+  const followUpScript = `${greeting}\n\nI wanted to kindly follow up on my application for the ${job.title} role at ${job.company}. I remain very interested and would love to know the next step in your hiring process.\n\nPlease feel free to call or WhatsApp me anytime at ${phone}.\n\nBest regards,\n${name}`;
+
+  const actionTip = job.recruiterEmail
+    ? `Upload the tailored CV PDF below on the portal, then send the direct email to ${job.recruiterEmail} right after applying.`
+    : job.applyInstructions
+      ? `Follow the circular's apply instruction below and upload the exact tailored CV PDF shown here.`
+      : `Download and upload the exact tailored CV PDF below on the job link. If the Bdjobs mobile app hijacks the link, copy the exact URL and open it in Chrome.`;
+
+  return {
+    recommendedCvFilename: `${namePart}_CV_${companyPart}_${rolePart}.pdf`,
+    recommendedCoverLetterFilename: `${namePart}_CoverLetter_${companyPart}_${rolePart}.pdf`,
+    personalizedCvText,
+    personalizedCoverLetter,
+    personalizedColdEmail,
+    coldEmailSubject,
+    portalPitch,
+    chatOrCallScript,
+    followUpScript,
+    actionTip,
+    generatedAt: new Date().toISOString(),
+    generatedBy: 'template',
+  };
+}
+
+async function fetchBdjobsJobDetailsApi(jobId: string): Promise<Partial<JobListing>> {
+  const apiUrl = `https://api.bdjobs.com/Jobs/api/JobSubsystem/jobDetails?jobId=${encodeURIComponent(
+    jobId
+  )}`;
+  const res = await fetchWithTimeout(
+    apiUrl,
+    {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'application/json',
+        Referer: 'https://bdjobs.com/',
+        Origin: 'https://bdjobs.com',
+      },
+    },
+    6500
+  );
+  if (!res || !res.ok) return {};
+  const payload = (await res.json().catch(() => null)) as {
+    data?: Array<Record<string, any>>;
+  } | null;
+  const d = payload?.data?.[0];
+  if (!d || d.JobFound === 'False') return {};
+
+  const rawDesc = stripHtmlClean(String(d.JobDescription || ''));
+  const rawEdu = stripHtmlClean(String(d.EducationRequirements || ''));
+  const rawAddReq = stripHtmlClean(String(d.AdditionJobRequirements || ''));
+  const rawSkills = stripHtmlClean(
+    `${d.SkillsRequired || ''} ${d.SuggestedSkills || ''}`
+  );
+  const rawApplyInst = stripHtmlClean(String(d.ApplyInstruction || ''));
+  const rawContext = stripHtmlClean(String(d.Context || ''));
+  const rawExp = stripHtmlClean(String(d.experience || ''));
+
+  const hideAddress = String(d.CompanyHideAddress || '').toLowerCase() === 'true';
+  const companyAddress =
+    !hideAddress && d.CompanyAddress ? stripHtmlClean(String(d.CompanyAddress)) : undefined;
+
+  let companyWebsite: string | undefined;
+  const rawWeb = String(d.CompanyWeb || '').trim();
+  if (rawWeb && rawWeb !== '-' && !/bdjobs\.com/i.test(rawWeb)) {
+    companyWebsite = /^https?:\/\//i.test(rawWeb) ? rawWeb : `https://${rawWeb}`;
+  }
+
+  const companyBusiness = d.CompanyBusiness
+    ? stripHtmlClean(String(d.CompanyBusiness))
+    : undefined;
+
+  const emailPool = `${d.ApplyEmail || ''} ${d.JobAppliedEmail || ''} ${rawApplyInst} ${rawDesc}`;
+  const phonePool = `${d.MobileNo || ''} ${rawApplyInst} ${rawDesc}`;
+  const contacts = extractContactDetails(
+    `${emailPool} ${phonePool}`,
+    String(d.CompnayName || d.CompanyNameENG || '')
+  );
+
+  const reqParts: string[] = [];
+  if (rawEdu) reqParts.push(`Education: ${rawEdu}`);
+  if (rawExp) reqParts.push(`Experience: ${rawExp}`);
+  if (rawAddReq) reqParts.push(rawAddReq);
+  if (rawContext) reqParts.push(rawContext);
+
+  const extractedSkills = extractSkillsFromText(`${d.JobTitle || ''} ${rawSkills} ${rawDesc}`);
+  const minSal = Number(d.JobSalaryMinSalary || 0) || null;
+  const maxSal = Number(d.JobSalaryMaxSalary || 0) || null;
+
+  return {
+    description: rawDesc || undefined,
+    requirements: reqParts.join('\n') || undefined,
+    applyInstructions: rawApplyInst || undefined,
+    deadline: d.Deadline ? stripHtmlClean(String(d.Deadline)) : undefined,
+    companyAddress,
+    companyWebsite,
+    companyBusiness,
+    recruiterEmail: contacts.recruiterEmail,
+    recruiterPhone: contacts.recruiterPhone,
+    companyLinkedinUrl: contacts.companyLinkedinUrl,
+    recruiterLinkedinUrl: contacts.recruiterLinkedinUrl,
+    salaryMin: minSal,
+    salaryMax: maxSal,
+    requiredSkills: extractedSkills.length > 0 ? extractedSkills.slice(0, 10) : undefined,
+  };
+}
+
 async function enrichJobFromUrl(job: JobListing): Promise<Partial<JobListing>> {
+  // Fast, official path for Bdjobs listings — returns full description, address, website, apply instructions, and HR email/phone!
+  const bdIdMatch =
+    job.source === 'Bdjobs Live'
+      ? job.externalId.match(/(\d+)/)
+      : job.applyUrl.match(/bdjobs\.com\/h\/details\/(\d+)/i);
+
+  let bdDetails: Partial<JobListing> = {};
+  if (bdIdMatch?.[1]) {
+    bdDetails = await fetchBdjobsJobDetailsApi(bdIdMatch[1]);
+    // If we found a website on Bdjobs API and still miss email/phone, probe the company site below
+    if (bdDetails.companyWebsite && (!bdDetails.recruiterEmail || !bdDetails.recruiterPhone)) {
+      const cleanBase = bdDetails.companyWebsite.replace(/\/+$/, '');
+      for (const pUrl of [cleanBase, `${cleanBase}/contact`, `${cleanBase}/contact-us`]) {
+        if (bdDetails.recruiterEmail && bdDetails.recruiterPhone) break;
+        const siteRes = await fetchWithTimeout(
+          pUrl,
+          { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' } },
+          3500
+        );
+        if (!siteRes || !siteRes.ok) continue;
+        const siteHtml = await siteRes.text();
+        if (!siteHtml) continue;
+        const sMailto = Array.from(
+          siteHtml.matchAll(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi)
+        ).map((m) => m[1]);
+        const sTel = Array.from(siteHtml.matchAll(/tel:([+\d][\d\s-]{6,18})/gi)).map((m) => m[1]);
+        const sPlain = stripHtmlClean(
+          siteHtml.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        ).slice(0, 12000);
+        const siteContacts = extractContactDetails(
+          `${sMailto.join(' ')} ${sTel.join(' ')} ${sPlain}`,
+          job.company,
+          bdDetails.companyLinkedinUrl
+        );
+        bdDetails = {
+          ...bdDetails,
+          recruiterEmail: bdDetails.recruiterEmail || siteContacts.recruiterEmail,
+          recruiterPhone: bdDetails.recruiterPhone || siteContacts.recruiterPhone,
+          companyLinkedinUrl: bdDetails.companyLinkedinUrl || siteContacts.companyLinkedinUrl,
+          recruiterLinkedinUrl: bdDetails.recruiterLinkedinUrl || siteContacts.recruiterLinkedinUrl,
+        };
+      }
+    }
+    if (Object.keys(bdDetails).length > 0) {
+      return {
+        ...bdDetails,
+        salaryMin: bdDetails.salaryMin ?? job.salaryMin,
+        salaryMax: bdDetails.salaryMax ?? job.salaryMax,
+        requiredSkills:
+          bdDetails.requiredSkills && bdDetails.requiredSkills.length > 0
+            ? Array.from(new Set([...job.requiredSkills, ...bdDetails.requiredSkills])).slice(0, 10)
+            : job.requiredSkills,
+        recruiterEmail: bdDetails.recruiterEmail || job.recruiterEmail,
+        recruiterPhone: bdDetails.recruiterPhone || job.recruiterPhone,
+        companyWebsite: bdDetails.companyWebsite || job.companyWebsite,
+        companyAddress: bdDetails.companyAddress || job.companyAddress,
+        companyBusiness: bdDetails.companyBusiness || job.companyBusiness,
+        description: bdDetails.description || job.description,
+      };
+    }
+  }
+
   const isLinkedIn = job.applyUrl.includes('linkedin.com/jobs/view');
   const fetchUrl = isLinkedIn
     ? `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${job.externalId}`
@@ -3478,17 +3810,45 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.post('/api/applications/personalize', async (req, res) => {
+  app.get('/api/jobs/:jobId/details', async (req, res) => {
     try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) {
-        res.status(503).json({
-          error:
-            'GEMINI_API_KEY পাওয়া যায়নি। AI দিয়ে ব্যক্তিগতকৃত CV ও কভার লেটার তৈরি করতে সার্ভার এনভায়রনমেন্টে GEMINI_API_KEY সেট করুন।',
-        });
+      const store = loadStore();
+      const job = store.jobs.find((j) => j.id === req.params.jobId);
+      if (!job) {
+        res.status(404).json({ error: 'Job not found.' });
         return;
       }
+      const extra = await enrichJobFromUrl(job);
+      if (extra.description && extra.description.length >= (job.description || '').length) {
+        job.description = extra.description;
+      }
+      if (extra.requirements) job.requirements = extra.requirements;
+      if (extra.applyInstructions) job.applyInstructions = extra.applyInstructions;
+      if (extra.deadline) job.deadline = extra.deadline;
+      if (extra.companyBusiness) job.companyBusiness = extra.companyBusiness;
+      if (extra.companyWebsite) job.companyWebsite = extra.companyWebsite;
+      if (extra.companyAddress) job.companyAddress = extra.companyAddress;
+      if (extra.recruiterName && !job.recruiterName) job.recruiterName = extra.recruiterName;
+      if (extra.recruiterEmail && !job.recruiterEmail) job.recruiterEmail = extra.recruiterEmail;
+      if (extra.recruiterPhone && !job.recruiterPhone) job.recruiterPhone = extra.recruiterPhone;
+      if (extra.companyLinkedinUrl) job.companyLinkedinUrl = extra.companyLinkedinUrl;
+      if (extra.recruiterLinkedinUrl) job.recruiterLinkedinUrl = extra.recruiterLinkedinUrl;
+      if (extra.salaryMin && !job.salaryMin) job.salaryMin = extra.salaryMin;
+      if (extra.salaryMax && !job.salaryMax) job.salaryMax = extra.salaryMax;
+      if (extra.requiredSkills?.length) {
+        job.requiredSkills = Array.from(new Set([...job.requiredSkills, ...extra.requiredSkills])).slice(0, 10);
+      }
+      saveStore(store);
 
+      const evaluated = buildEvaluatedJobs(store).find((j) => j.id === job.id) || null;
+      res.json({ job: evaluated, jobs: buildEvaluatedJobs(store) });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Could not load job details.' });
+    }
+  });
+
+  app.post('/api/applications/personalize', async (req, res) => {
+    try {
       const store = loadStore();
       const { applicationId, jobId } = req.body as {
         applicationId?: string;
@@ -3502,125 +3862,183 @@ export function createApiApp(): express.Express {
       const job = store.jobs.find((j) => j.id === (jobId || appRecord?.jobId));
 
       if (!appRecord && !job) {
-        res.status(404).json({ error: 'পার্সোনালাইজেশনের জন্য চাকরি বা আবেদনটি পাওয়া যায়নি।' });
+        res.status(404).json({ error: 'Job or application not found.' });
         return;
       }
 
-      // Enrich job details first if description is short or missing contacts
+      // Enrich job details first (Bdjobs official jobDetails API, LinkedIn guest HTML, etc.)
       let liveDetails: Partial<JobListing> = {};
-      if (job && (!job.description || job.description.length < 180)) {
+      if (job) {
         liveDetails = await enrichJobFromUrl(job);
         Object.assign(job, liveDetails);
       }
 
-      const jobTitle = job?.title || appRecord!.jobTitle;
-      const company = job?.company || appRecord!.company;
-      const location = job?.location || appRecord!.location;
-      const jobDesc = job?.description || `${jobTitle} at ${company} (${location})`;
-      const requiredSkills = job?.requiredSkills || appRecord?.matchedSkills || [];
-      const recruiterName =
-        appRecord?.recruiterName || job?.recruiterName || 'Hiring Manager';
-
-      const cvTemplate =
-        store.profile.cvTemplate?.templateText || DEFAULT_CV_TEMPLATE_TEXT;
-      const coverTemplate =
-        store.profile.cvTemplate?.coverLetterTemplateText ||
-        DEFAULT_COVER_LETTER_TEMPLATE_TEXT;
-      const resumeTruth =
-        store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT;
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-
-      const prompt = `You are a precision executive career writer tailoring an authentic CV, Cover Letter, and Outreach Follow-Up Email for candidate ${store.profile.fullName}.
-
-STRICT GROUNDING RULES:
-1. NEVER fabricate employers, job titles, degrees, dates, or certifications that do not exist in the Candidate Source Truth or Uploaded CV Template.
-2. Follow the exact section headings, structure, and formatting style of the Uploaded CV Template and Cover Letter Template below.
-3. Highlight the exact transferable skills and achievements (Prothom Alo, bdnews24.com, Walton Digi-Tech, BUBT CSE) that match this specific job (whether IT Operations, Software Engineering, SOC Analyst, or Technical Sales / Business Development / Marketing Analytics).
-4. Write all outputs in crisp, natural, ATS-friendly professional English.
-5. Keep candidate contact info accurate:
-   - Name: ${store.profile.fullName}
-   - Phone: ${store.profile.phone || '+8801748008483'}
-   - Email: ${store.profile.notificationEmail}
-   - Portfolio: ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'}
-   - LinkedIn: ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}
-   - GitHub: ${store.profile.githubUrl || 'https://github.com/istiak2426'}
-
-TARGET JOB:
-- Role: ${jobTitle}
-- Company: ${company}
-- Location: ${location}
-- Required / Detected Skills: ${requiredSkills.join(', ')}
-- Job Description: ${jobDesc.slice(0, 2500)}
-- Recruiter / Contact: ${recruiterName}
-
-CANDIDATE SOURCE TRUTH (RESUME):
-${resumeTruth.slice(0, 3500)}
-
-UPLOADED CV TEMPLATE (FOLLOW THIS STRUCTURE):
-${cvTemplate.slice(0, 3500)}
-
-UPLOADED COVER LETTER TEMPLATE (FOLLOW THIS STYLE):
-${coverTemplate.slice(0, 2000)}`;
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              personalizedCvText: {
-                type: Type.STRING,
-                description:
-                  'Complete tailored plain-text CV following the uploaded template structure and grounded only in verified facts.',
-              },
-              personalizedCoverLetter: {
-                type: Type.STRING,
-                description:
-                  'Complete tailored English cover letter addressed to the company and aligned to this exact job description.',
-              },
-              personalizedColdEmail: {
-                type: Type.STRING,
-                description:
-                  'Concise 120-word direct recruiter outreach / follow-up email + LinkedIn DM pitch referencing role, matched experience, phone, and portfolio.',
-              },
-            },
-            required: [
-              'personalizedCvText',
-              'personalizedCoverLetter',
-              'personalizedColdEmail',
-            ],
-          },
-        },
-      });
-
-      const rawJson = response.text;
-      if (!rawJson) {
-        throw new Error('Gemini মডেল থেকে খালি উত্তর পাওয়া গেছে।');
-      }
-
-      const parsed = JSON.parse(rawJson) as {
-        personalizedCvText: string;
-        personalizedCoverLetter: string;
-        personalizedColdEmail: string;
+      const syntheticJob: JobListing = job || {
+        id: appRecord!.jobId,
+        externalId: appRecord!.jobId,
+        title: appRecord!.jobTitle,
+        company: appRecord!.company,
+        location: appRecord!.location,
+        workMode: appRecord!.workMode,
+        roleCategory: appRecord!.roleCategory,
+        salaryMin: appRecord!.salaryMin,
+        salaryMax: appRecord!.salaryMax,
+        salaryCurrency: appRecord!.salaryCurrency || 'BDT',
+        requiredSkills: appRecord!.matchedSkills,
+        description: appRecord!.companySummary || '',
+        applyUrl: appRecord!.applyUrl,
+        source: (appRecord!.source as JobSource) || 'Imported URL',
+        easyApply: false,
+        postedAt: appRecord!.appliedAt,
+        syncedAt: new Date().toISOString(),
+        recruiterName: appRecord!.recruiterName,
+        recruiterEmail: appRecord!.recruiterEmail,
+        recruiterPhone: appRecord!.recruiterPhone,
+        companyWebsite: appRecord!.companyWebsite,
+        companyAddress: appRecord!.companyAddress,
       };
 
+      const evalResult = evaluateJob(syntheticJob, store.profile);
+      let kit: PreparedApplicationKit = buildTemplateApplicationKit(
+        syntheticJob,
+        store.profile,
+        evalResult.matchedSkills
+      );
+
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (apiKey) {
+        try {
+          const ai = new GoogleGenAI({
+            apiKey,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
+              },
+            },
+          });
+
+          const cvTemplate =
+            store.profile.cvTemplate?.templateText || DEFAULT_CV_TEMPLATE_TEXT;
+          const coverTemplate =
+            store.profile.cvTemplate?.coverLetterTemplateText ||
+            DEFAULT_COVER_LETTER_TEMPLATE_TEXT;
+          const resumeTruth =
+            store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT;
+
+          const prompt = `You are a precision executive career writer preparing an authentic, ready-to-upload application kit for candidate ${store.profile.fullName}.
+
+STRICT GROUNDING RULES:
+1. NEVER fabricate employers, job titles, degrees, dates, or certifications outside the Candidate Source Truth below (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd., BUBT B.Sc. CSE, Bangladesh Navy College HSC, Indigo Denim, Doinik Dhaboni, Explore Electronics).
+2. Write ALL outputs in crisp, natural, ATS-friendly professional English.
+3. Highlight the exact transferable strengths matching this specific role (${syntheticJob.roleCategory || 'Tech'}).
+4. Keep contact info exact:
+   - Name: ${store.profile.fullName}
+   - Phone: ${store.profile.phone || '+880 1748 008483'}
+   - Email: ${store.profile.notificationEmail || 'istiak2426@gmail.com'}
+   - Portfolio: ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'}
+   - LinkedIn: ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}
+
+TARGET JOB:
+- Role: ${syntheticJob.title}
+- Company: ${syntheticJob.company}
+- Business: ${syntheticJob.companyBusiness || 'N/A'}
+- Location: ${syntheticJob.location}
+- Required Skills: ${syntheticJob.requiredSkills.join(', ')}
+- Job Description: ${(syntheticJob.description || '').slice(0, 2600)}
+- Requirements: ${(syntheticJob.requirements || '').slice(0, 1000)}
+- Apply Instructions: ${(syntheticJob.applyInstructions || '').slice(0, 600)}
+- Recruiter: ${syntheticJob.recruiterName || 'Hiring Team'} (${syntheticJob.recruiterEmail || 'No email found'})
+
+CANDIDATE SOURCE TRUTH:
+${resumeTruth.slice(0, 3200)}
+
+CV TEMPLATE STYLE:
+${cvTemplate.slice(0, 2200)}
+
+COVER LETTER TEMPLATE STYLE:
+${coverTemplate.slice(0, 1400)}`;
+
+          const response = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: prompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  personalizedCvText: {
+                    type: Type.STRING,
+                    description: 'Complete tailored plain-text CV ready to export as PDF.',
+                  },
+                  personalizedCoverLetter: {
+                    type: Type.STRING,
+                    description: 'Complete tailored English cover letter for this exact company and role.',
+                  },
+                  coldEmailSubject: {
+                    type: Type.STRING,
+                    description: 'Short compelling email subject line.',
+                  },
+                  personalizedColdEmail: {
+                    type: Type.STRING,
+                    description: 'Concise 100-130 word email body to send directly to HR/recruiter.',
+                  },
+                  portalPitch: {
+                    type: Type.STRING,
+                    description: 'Short 3-4 sentence answer for "Why should we hire you?" / portal message box.',
+                  },
+                  chatOrCallScript: {
+                    type: Type.STRING,
+                    description: 'Short 3-sentence WhatsApp / LinkedIn DM / Phone call opener script tailored to this role.',
+                  },
+                  followUpScript: {
+                    type: Type.STRING,
+                    description: 'Polite short follow-up message to send 2 days after applying.',
+                  },
+                  actionTip: {
+                    type: Type.STRING,
+                    description: '1 crisp practical sentence telling the candidate exactly what to upload and do first for this specific posting.',
+                  },
+                },
+                required: [
+                  'personalizedCvText',
+                  'personalizedCoverLetter',
+                  'coldEmailSubject',
+                  'personalizedColdEmail',
+                  'portalPitch',
+                  'chatOrCallScript',
+                  'followUpScript',
+                  'actionTip',
+                ],
+              },
+            },
+          });
+
+          if (response.text) {
+            const parsed = JSON.parse(response.text);
+            kit = {
+              ...kit,
+              ...parsed,
+              generatedAt: new Date().toISOString(),
+              generatedBy: 'gemini',
+            };
+          }
+        } catch (aiErr) {
+          console.error('Gemini personalize fallback to template:', aiErr);
+        }
+      }
+
       const nowIso = new Date().toISOString();
+      if (job) {
+        job.preparedKit = kit;
+      }
 
       if (appRecord) {
-        appRecord.personalizedCvText = parsed.personalizedCvText;
-        appRecord.personalizedCoverLetter = parsed.personalizedCoverLetter;
-        appRecord.personalizedColdEmail = parsed.personalizedColdEmail;
-        appRecord.tailoredCoverNote = parsed.personalizedCoverLetter;
+        appRecord.preparedKit = kit;
+        appRecord.personalizedCvText = kit.personalizedCvText;
+        appRecord.personalizedCoverLetter = kit.personalizedCoverLetter;
+        appRecord.personalizedColdEmail = kit.personalizedColdEmail;
+        appRecord.tailoredCoverNote = kit.personalizedCoverLetter;
+        appRecord.resumeFilename = kit.recommendedCvFilename;
         appRecord.personalizedAt = nowIso;
         appRecord.updatedAt = nowIso;
         if (liveDetails.recruiterEmail && !appRecord.recruiterEmail) {
@@ -3629,29 +4047,43 @@ ${coverTemplate.slice(0, 2000)}`;
         if (liveDetails.recruiterPhone && !appRecord.recruiterPhone) {
           appRecord.recruiterPhone = liveDetails.recruiterPhone;
         }
+        if (liveDetails.companyWebsite && !appRecord.companyWebsite) {
+          appRecord.companyWebsite = liveDetails.companyWebsite;
+        }
+        if (liveDetails.companyAddress && !appRecord.companyAddress) {
+          appRecord.companyAddress = liveDetails.companyAddress;
+        }
         if (liveDetails.companyLinkedinUrl && !appRecord.companyLinkedinUrl) {
           appRecord.companyLinkedinUrl = liveDetails.companyLinkedinUrl;
+        }
+        if (liveDetails.description && (!appRecord.companySummary || appRecord.companySummary.length < 40)) {
+          appRecord.companySummary = liveDetails.description.slice(0, 260);
         }
         appRecord.timeline.unshift({
           id: `evt_${Date.now()}`,
           timestamp: nowIso,
           type: 'NOTE',
-          title: 'AI ব্যক্তিগতকৃত CV ও Cover Letter তৈরি হয়েছে',
-          detail: `${store.profile.cvTemplate?.filename || 'Template'} অনুসরণ করে ${jobTitle} পদের জন্য কাস্টমাইজ করা হয়েছে।`,
+          title: 'Tailored CV & Cover Letter recreated',
+          detail: `File: ${kit.recommendedCvFilename}`,
         });
-        saveStore(store);
       }
 
+      saveStore(store);
+      const evaluatedJobs = buildEvaluatedJobs(store);
       res.json({
-        ...parsed,
+        kit,
+        personalizedCvText: kit.personalizedCvText,
+        personalizedCoverLetter: kit.personalizedCoverLetter,
+        personalizedColdEmail: kit.personalizedColdEmail,
+        job: job ? evaluatedJobs.find((j) => j.id === job.id) || null : null,
         application: appRecord || null,
         applications: store.applications,
-        jobs: buildEvaluatedJobs(store),
+        jobs: evaluatedJobs,
       });
     } catch (err: any) {
-      console.error('Gemini personalize error:', err);
+      console.error('Personalize error:', err);
       res.status(500).json({
-        error: err?.message || 'AI দিয়ে CV ও কভার লেটার তৈরি করতে সমস্যা হয়েছে।',
+        error: err?.message || 'Could not recreate CV and cover letter.',
       });
     }
   });
@@ -3722,15 +4154,22 @@ ${coverTemplate.slice(0, 2000)}`;
       appliedAt: nowIso,
       updatedAt: nowIso,
       submissionMethod,
-      resumeFilename: store.profile.activeResume.filename,
+      resumeFilename: job.preparedKit?.recommendedCvFilename || store.profile.activeResume.filename,
       matchedSkills: evalResult.matchedSkills,
       skillMatchPct: evalResult.skillMatchPct,
-      tailoredCoverNote: renderCoverNote(
-        store.profile.coverNoteTemplate,
-        job,
-        evalResult.matchedSkills,
-        store.profile
-      ),
+      tailoredCoverNote:
+        job.preparedKit?.personalizedCoverLetter ||
+        renderCoverNote(
+          store.profile.coverNoteTemplate,
+          job,
+          evalResult.matchedSkills,
+          store.profile
+        ),
+      personalizedCvText: job.preparedKit?.personalizedCvText,
+      personalizedCoverLetter: job.preparedKit?.personalizedCoverLetter,
+      personalizedColdEmail: job.preparedKit?.personalizedColdEmail,
+      personalizedAt: job.preparedKit?.generatedAt,
+      preparedKit: job.preparedKit,
       nextFollowUpAt:
         initialStatus === 'Saved'
           ? addBusinessDaysIso(now, 1)
@@ -3757,14 +4196,14 @@ ${coverTemplate.slice(0, 2000)}`;
       notes:
         initialStatus === 'Saved'
           ? `Saved to follow-up list. Portal: ${job.applyUrl}`
-          : `Applied! Follow up with recruiter in ${cadenceDays} business days.`,
+          : `Applied with ${job.preparedKit?.recommendedCvFilename || store.profile.activeResume.filename}. Follow up in ${cadenceDays} business days.`,
       timeline: [
         {
           id: `evt_${Date.now()}`,
           timestamp: nowIso,
           type: 'APPLIED',
-          title: `রিজিউমিসহ ${methodLabel}`,
-          detail: `${store.profile.activeResume.filename} (${evalResult.skillMatchPct}% মিল) · ফলো-আপ রিমাইন্ডার সক্রিয়।`,
+          title: `Moved to Follow-Up (${methodLabel})`,
+          detail: `${job.preparedKit?.recommendedCvFilename || store.profile.activeResume.filename} (${evalResult.skillMatchPct}% match)`,
         },
       ],
     };

@@ -27,6 +27,7 @@ import { OverviewPipelineView } from './components/OverviewPipelineView';
 import { JobFeedView } from './components/JobFeedView';
 import { SettingsView } from './components/SettingsView';
 import { EmailConfirmModal } from './components/EmailConfirmModal';
+import { PrepareApplyModal } from './components/PrepareApplyModal';
 
 interface ToastMessage {
   id: string;
@@ -53,6 +54,11 @@ export default function App() {
   });
 
   const [focusedApplicationId, setFocusedApplicationId] = useState<string | null>(null);
+  const [preparingTarget, setPreparingTarget] = useState<{
+    job: EvaluatedJob;
+    applicationId?: string;
+    alreadyApplied?: boolean;
+  } | null>(null);
 
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [hasGmailToken, setHasGmailToken] = useState(false);
@@ -494,7 +500,13 @@ export default function App() {
                 syncMeta={syncMeta}
                 isSyncing={isSyncing}
                 isApplyingJobId={isApplyingJobId}
-                onApplySingle={handleApplySingle}
+                onPrepareJob={(job) =>
+                  setPreparingTarget({
+                    job,
+                    applicationId: job.applicationId,
+                    alreadyApplied: job.alreadyApplied,
+                  })
+                }
                 onGoToFollowUp={handleGoToFollowUp}
                 onImportJob={handleImportJob}
               />
@@ -511,6 +523,56 @@ export default function App() {
                 onEnrichApplication={handleEnrichApplication}
                 onLogFollowUp={handleLogFollowUp}
                 onSendFollowUpEmail={handleSendFollowUpEmail}
+                onOpenPrepareKit={(app) => {
+                  const matched = jobs.find((j) => j.id === app.jobId);
+                  const fallbackJob: EvaluatedJob = matched || {
+                    id: app.jobId,
+                    externalId: app.jobId,
+                    title: app.jobTitle,
+                    company: app.company,
+                    location: app.location,
+                    workMode: app.workMode,
+                    roleCategory: app.roleCategory,
+                    salaryMin: app.salaryMin,
+                    salaryMax: app.salaryMax,
+                    salaryCurrency: app.salaryCurrency || 'BDT',
+                    requiredSkills: app.matchedSkills,
+                    description: app.companySummary || '',
+                    applyUrl: app.applyUrl,
+                    source: (app.source as EvaluatedJob['source']) || 'Imported URL',
+                    easyApply: false,
+                    postedAt: app.appliedAt,
+                    syncedAt: app.updatedAt,
+                    recruiterName: app.recruiterName,
+                    recruiterEmail: app.recruiterEmail,
+                    recruiterPhone: app.recruiterPhone,
+                    companyWebsite: app.companyWebsite,
+                    companyAddress: app.companyAddress,
+                    preparedKit: app.preparedKit,
+                    evaluation: {
+                      jobId: app.jobId,
+                      matchedSkills: app.matchedSkills,
+                      missingSkills: [],
+                      skillMatchPct: app.skillMatchPct,
+                      mustHaveSatisfied: true,
+                      salaryFits: true,
+                      workModeFits: true,
+                      qualifiesForAutoApply: false,
+                      reasons: [],
+                    },
+                    alreadyApplied: true,
+                    applicationId: app.id,
+                    applicationStatus: app.status,
+                  };
+                  setPreparingTarget({
+                    job: {
+                      ...fallbackJob,
+                      preparedKit: app.preparedKit || fallbackJob.preparedKit,
+                    },
+                    applicationId: app.id,
+                    alreadyApplied: true,
+                  });
+                }}
                 onDeleteApplication={handleDeleteApplication}
                 onNavigateToJobs={() => setActiveTab('jobs')}
               />
@@ -531,6 +593,46 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      <PrepareApplyModal
+        job={preparingTarget?.job || null}
+        applicationId={preparingTarget?.applicationId}
+        alreadyApplied={preparingTarget?.alreadyApplied}
+        onClose={() => setPreparingTarget(null)}
+        onJobUpdated={(updatedJob) => {
+          setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
+          setPreparingTarget((curr) =>
+            curr && curr.job.id === updatedJob.id ? { ...curr, job: updatedJob } : curr
+          );
+          if (updatedJob.preparedKit) {
+            setApplications((prev) =>
+              prev.map((a) =>
+                a.jobId === updatedJob.id
+                  ? {
+                      ...a,
+                      preparedKit: updatedJob.preparedKit,
+                      resumeFilename:
+                        updatedJob.preparedKit?.recommendedCvFilename || a.resumeFilename,
+                    }
+                  : a
+              )
+            );
+          }
+        }}
+        onMarkApplied={handleApplySingle}
+        onOpenEmailComposer={({ to, subject, body, jobTitle, company, applicationId }) => {
+          setPendingEmail({
+            id: `prep_email_${Date.now()}`,
+            trigger: 'Follow-Up Sent',
+            recipient: to,
+            subject,
+            bodyText: body,
+            applicationId,
+            summaryLines: [`${company} (${jobTitle})`],
+            isEditableCompose: true,
+          });
+        }}
+      />
 
       <EmailConfirmModal
         draft={pendingEmail}
