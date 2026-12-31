@@ -425,7 +425,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                 type="url"
                 value={portfolioUrl}
                 onChange={(e) => setPortfolioUrl(e.target.value)}
-                placeholder="https://shahistiakshanto.netlify.app/"
+                placeholder="https://your-portfolio.com"
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
@@ -436,7 +436,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+8801748008483"
+                placeholder="+880 1XXX-XXXXXX"
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
@@ -449,7 +449,7 @@ export const ProfileResumeView: React.FC<ProfileResumeViewProps> = ({
                 type="url"
                 value={linkedinUrl}
                 onChange={(e) => setLinkedinUrl(e.target.value)}
-                placeholder="https://www.linkedin.com/in/istiak2426"
+                placeholder="https://www.linkedin.com/in/your-profile"
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>

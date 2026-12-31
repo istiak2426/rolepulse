@@ -1,4 +1,5 @@
 import type { ApplicationRecord, PendingEmailDraft } from '../types';
+import { authFetch } from './firebase';
 
 export interface EmailAttachment {
   filename: string;
@@ -50,7 +51,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 export async function fetchUrlAsBase64(url: string): Promise<string> {
-  const res = await fetch(url);
+  const res = await authFetch(url);
   if (!res.ok) {
     throw new Error(`সিভি ফাইলটি লোড করা যায়নি (HTTP ${res.status})।`);
   }
@@ -59,30 +60,38 @@ export async function fetchUrlAsBase64(url: string): Promise<string> {
 }
 
 export function buildEmailSignature(profile: SignatureProfile): string {
-  const lines: string[] = ['Best regards,', profile.fullName || 'Shah Istiak Shanto'];
+  const lines: string[] = ['Best regards,', profile.fullName?.trim() || 'Candidate'];
   if (profile.headline?.trim()) {
     lines.push(profile.headline.trim());
   }
-  lines.push(`Phone: ${profile.phone?.trim() || '+880 1748 008483'}`);
-  lines.push(`Email: ${profile.email?.trim() || 'istiak2426@gmail.com'}`);
-  lines.push(`Portfolio: ${profile.portfolioUrl?.trim() || 'https://shahistiakshanto.netlify.app/'}`);
-  lines.push(`LinkedIn: ${profile.linkedinUrl?.trim() || 'https://www.linkedin.com/in/istiak2426'}`);
+  if (profile.phone?.trim()) {
+    lines.push(`Phone: ${profile.phone.trim()}`);
+  }
+  if (profile.email?.trim()) {
+    lines.push(`Email: ${profile.email.trim()}`);
+  }
+  if (profile.portfolioUrl?.trim()) {
+    lines.push(`Portfolio: ${profile.portfolioUrl.trim()}`);
+  }
+  if (profile.linkedinUrl?.trim()) {
+    lines.push(`LinkedIn: ${profile.linkedinUrl.trim()}`);
+  }
   return lines.join('\n');
 }
 
 /**
- * Ensures an email body always ends with the user's complete email signature
- * (name, headline, phone, email, portfolio, LinkedIn) without duplicating sign-offs.
+ * Ensures an email body always ends with the user's configured email signature
+ * without duplicating sign-offs or injecting fields the user hasn't set.
  */
 export function ensureEmailSignature(body: string, profile: SignatureProfile): string {
   const trimmed = (body || '').trim();
   const fullSig = buildEmailSignature(profile);
   if (!trimmed) return fullSig;
 
-  const hasEmail = trimmed.includes(profile.email?.trim() || 'istiak2426@gmail.com');
-  const hasLinkedin = /linkedin\.com/i.test(trimmed);
-  const hasPortfolio = /shahistiakshanto|portfolio:/i.test(trimmed);
-  const hasPhone = /01748|1748/.test(trimmed) || (profile.phone ? trimmed.includes(profile.phone) : false);
+  const hasEmail = !profile.email?.trim() || trimmed.includes(profile.email.trim());
+  const hasLinkedin = !profile.linkedinUrl?.trim() || /linkedin\.com/i.test(trimmed);
+  const hasPortfolio = !profile.portfolioUrl?.trim() || trimmed.includes(profile.portfolioUrl.trim());
+  const hasPhone = !profile.phone?.trim() || trimmed.includes(profile.phone.trim());
 
   if (hasEmail && hasLinkedin && hasPortfolio && hasPhone) {
     return trimmed;
@@ -280,7 +289,7 @@ export function buildRecruiterFollowUpDraft(
 
   const skillsStr =
     application.matchedSkills.slice(0, 5).join(', ') ||
-    'SQL Server, Python automation, enterprise application operations, and stakeholder coordination';
+    'problem solving, cross-team collaboration, and operational execution';
 
   const sig = `\n\n${buildEmailSignature(candidate)}`;
 
@@ -298,7 +307,7 @@ export function buildRecruiterFollowUpDraft(
       subject: `Application for ${application.jobTitle} — ${candidate.fullName}`,
       body:
         `${recruiterGreeting}\n\n` +
-        `I hope you are doing well. I am writing to apply for the "${application.jobTitle}" position at ${application.company}. With 5+ years of experience at Prothom Alo, bdnews24.com, and Walton Digi-Tech across ${skillsStr}, I am confident I can contribute immediately to your team.\n\n` +
+        `I hope you are doing well. I am writing to apply for the "${application.jobTitle}" position at ${application.company}. My background and strengths align well with ${skillsStr}, and I am eager to contribute to your team.\n\n` +
         `Please find my CV attached for your review.` +
         sig,
     };

@@ -1,4 +1,6 @@
 import express from 'express';
+import { AsyncLocalStorage } from 'async_hooks';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
@@ -38,15 +40,47 @@ const DATA_DIR = IS_SERVERLESS
   : path.join(process.cwd(), 'data');
 const RESUMES_DIR = path.join(DATA_DIR, 'resumes');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
+const USERS_DIR = path.join(DATA_DIR, 'users');
+const USERS_UPLOADS_DIR = path.join(DATA_DIR, 'user-uploads');
+
+interface UserContext {
+  uid: string;
+  email: string;
+  name: string;
+  isOwner: boolean;
+  userKey: string;
+  storePath: string;
+  uploadsDir: string;
+}
+
+const userContextStorage = new AsyncLocalStorage<UserContext>();
 
 try {
   fs.mkdirSync(RESUMES_DIR, { recursive: true });
+  fs.mkdirSync(USERS_DIR, { recursive: true });
+  fs.mkdirSync(USERS_UPLOADS_DIR, { recursive: true });
 } catch {
   // Serverless environments fall back to in-memory storage if directory creation fails
 }
 
 let memoryStore: StoreData | null = null;
 const memoryResumes = new Map<string, { buffer: Buffer; mimeType: string }>();
+const userStores = new Map<string, StoreData>();
+const userMemoryResumes = new Map<string, { buffer: Buffer; mimeType: string }>();
+
+function getActiveUserContext(): UserContext | undefined {
+  return userContextStorage.getStore();
+}
+
+function getSafeUserUploadsDir(ctx?: UserContext): string {
+  if (!ctx || ctx.isOwner) return RESUMES_DIR;
+  const resolved = path.resolve(ctx.uploadsDir);
+  const root = path.resolve(USERS_UPLOADS_DIR);
+  if (!resolved.startsWith(root + path.sep)) {
+    throw new Error('Invalid user upload directory.');
+  }
+  return resolved;
+}
 
 const STATUS_BN: Record<ApplicationStatus, string> = {
   Saved: 'লিড সংরক্ষিত',
@@ -828,7 +862,7 @@ function createInitialStore(): StoreData {
     mimeType: 'application/pdf',
     sizeBytes: 398810,
     uploadedAt: nowIso,
-    fileUrl: '/assets/aistudio/Shah_Istiak_Shanto_Resume__2__7ca50946.pdf',
+    fileUrl: '/api/assets/Shah_Istiak_Shanto_Resume__2__7ca50946.pdf',
     extractedText:
       "SHAH ISTIAK SHANTO — I find what's slowing business down, and fix it. Dhaka, Bangladesh | Phone: +8801748008483 | Email: istiak2426@gmail.com | Website: shahistiakshanto.netlify.app. HOW I WORK: I listen for the pain (sit between editorial, business and infrastructure teams to learn what is actually broken before touching code). I translate (explain technical findings to non-technical stakeholders in plain language so decisions get made faster). I map problems to solutions (slow reports, repeated manual work, broken data turned into clear, working fixes). TOOLKIT: Data: SQL Server, MariaDB, SQL reporting, query optimization, ETL, data validation. Automation & software: Python, C#, JavaScript, ASP.NET, Node.js, REST APIs, Git. Systems: Windows Server, Linux, enterprise application support, user access management. Learning: Elastic/Wazuh log analysis, OAuth/OIDC, LLM-assisted workflows. PROBLEMS I'VE SOLVED: Rebuilt SQL reports and optimized queries for faster reporting performance; automated recurring data transformation with Python; validated production data and collaborated with business/infrastructure teams to restore reliable service; integrated REST APIs and built features for editorial teams on a high-traffic news platform; supported deployment and troubleshooting of software on 400,000+ tablets (Jonoshumari 2022). EXPERIENCE: Enterprise Application Executive at Prothom Alo (Mar 2024 – Present); Junior Software Engineer at bdnews24.com (Jun 2022 – Feb 2024); IT Intern at Walton Digi-Tech Industries Ltd. (Jan 2022 – Jun 2022). EDUCATION: B.Sc. in Computer Science & Engineering, Bangladesh University of Business & Technology (BUBT), 2015–2019, CGPA: 2.95/4.00; Higher Secondary Certificate, Bangladesh Navy College, Dhaka, 2012–2014, GPA: 4.80/5.00.",
     extractedSkills: shantoSkills,
@@ -917,7 +951,23 @@ function suggestNextAction(
   return `Follow-Up #${followUpCount + 1}: চূড়ান্ত স্ট্যাটাস চেক`;
 }
 
-function loadStore(): StoreData {
+function stripJobForPublicCatalog(j: JobListing): JobListing | null {
+  if (j.source === 'Imported URL' || !DEFAULT_ENABLED_SOURCES.includes(j.source)) {
+    return null;
+  }
+  const cleanUrl = sanitizeJobUrl(j.applyUrl);
+  if (!cleanUrl) return null;
+  const { preparedKit: _omitKit, ...rest } = j;
+  return {
+    ...rest,
+    title: cleanMojibake(j.title),
+    company: cleanMojibake(j.company),
+    applyUrl: cleanUrl,
+    region: j.region || inferJobRegion(j.location, j.source),
+  };
+}
+
+function loadOwnerStoreInternal(): StoreData {
   if (memoryStore) {
     return memoryStore;
   }
@@ -926,7 +976,7 @@ function loadStore(): StoreData {
       const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')) as StoreData;
       if (parsed && parsed.profile && Array.isArray(parsed.jobs)) {
         const fresh = createInitialStore();
-        // Migrate previous default CVs seamlessly to user's priority CV (Shah_Istiak_Shanto_Resume__2__7ca50946.pdf)
+        // Migrate previous default CVs seamlessly to owner's priority CV
         if (
           !parsed.profile.activeResume ||
           parsed.profile.activeResume.id === 'res_shanto_pdf_1' ||
@@ -942,12 +992,23 @@ function loadStore(): StoreData {
           );
         }
         if (
+          parsed.profile.activeResume?.fileUrl &&
+          parsed.profile.activeResume.fileUrl.startsWith('/assets/aistudio/')
+        ) {
+          const fname = path.basename(parsed.profile.activeResume.fileUrl);
+          parsed.profile.activeResume.fileUrl = `/api/assets/${encodeURIComponent(fname)}`;
+        }
+        if (
           !parsed.profile.cvTemplate ||
           parsed.profile.cvTemplate.id === 'tpl_shanto_default' ||
           parsed.profile.cvTemplate.id === 'tpl_shanto_v2' ||
           parsed.profile.cvTemplate.id === 'tpl_shanto_europass_v3'
         ) {
           parsed.profile.cvTemplate = fresh.profile.cvTemplate;
+        }
+        if (parsed.profile.cvTemplate && !parsed.profile.cvTemplate.coverLetterFilename) {
+          parsed.profile.cvTemplate.coverLetterFilename =
+            'SHAH_ISTIAK_SHANTO_cover_letter_e220c36b.pdf';
         }
         if (parsed.profile.includeSalesMarketing === undefined) {
           parsed.profile.includeSalesMarketing = true;
@@ -967,6 +1028,8 @@ function loadStore(): StoreData {
         }
         parsed.profile.targetQuery =
           'Sales, Marketing, Business Development, Corporate Sales, IT Support, Networking, Software Engineer';
+        parsed.profile.isOwner = true;
+        parsed.profile.onboardingCompleted = true;
 
         // Keep Bangladesh jobs and manually imported URLs only
         parsed.jobs = parsed.jobs
@@ -1011,6 +1074,12 @@ function loadStore(): StoreData {
     console.error('store.json read error, initializing clean store:', err);
   }
   const initial = createInitialStore();
+  initial.profile.isOwner = true;
+  initial.profile.onboardingCompleted = true;
+  if (initial.profile.cvTemplate) {
+    initial.profile.cvTemplate.coverLetterFilename =
+      'SHAH_ISTIAK_SHANTO_cover_letter_e220c36b.pdf';
+  }
   memoryStore = initial;
   try {
     fs.mkdirSync(RESUMES_DIR, { recursive: true });
@@ -1021,13 +1090,167 @@ function loadStore(): StoreData {
   return initial;
 }
 
-function saveStore(store: StoreData): void {
-  memoryStore = store;
+function getPublicJobCatalog(): { jobs: JobListing[]; syncMeta: SyncMeta } {
+  const ownerStore = loadOwnerStoreInternal();
+  const publicJobs = (ownerStore.jobs || [])
+    .map(stripJobForPublicCatalog)
+    .filter((j): j is JobListing => j !== null);
+  const liveCounts: Record<string, number> = {};
+  for (const j of publicJobs) {
+    liveCounts[j.source] = (liveCounts[j.source] || 0) + 1;
+  }
+  return {
+    jobs: publicJobs,
+    syncMeta: {
+      lastSyncedAt: ownerStore.syncMeta?.lastSyncedAt || null,
+      liveSourcesQueried: ownerStore.syncMeta?.liveSourcesQueried || DEFAULT_ENABLED_SOURCES,
+      liveCounts,
+      totalJobs: publicJobs.length,
+    },
+  };
+}
+
+function createNewUserStore(ctx: UserContext): StoreData {
+  const catalog = getPublicJobCatalog();
+  const fallbackName = ctx.name || ctx.email.split('@')[0] || 'Candidate';
+  const genericCoverNote = [
+    'Dear {{recruiterNameOrTeam}},',
+    '',
+    'I am writing to apply for the {{jobTitle}} position at {{company}}. My background includes {{matchedSkills}}, and I am excited to contribute to your team.',
+    '',
+    'Please find my CV attached. Feel free to reach me at {{phone}} or review my profile at {{portfolioUrl}}.',
+    '',
+    'Best regards,',
+    '{{fullName}}',
+  ].join('\n');
+
+  return {
+    profile: {
+      fullName: fallbackName,
+      headline: '',
+      targetQuery: '',
+      targetLocation: 'Dhaka, Bangladesh',
+      minSalary: 0,
+      maxSalary: null,
+      salaryCurrency: 'BDT',
+      includeUndisclosedSalary: true,
+      includeSalesMarketing: true,
+      enabledSources: DEFAULT_ENABLED_SOURCES,
+      preferredWorkMode: 'Any',
+      preferredRoleCategories: [],
+      minSkillMatchPct: 15,
+      mustHaveSkills: [],
+      skills: [],
+      activeResume: null,
+      cvTemplate: null,
+      phone: '',
+      portfolioUrl: '',
+      linkedinUrl: '',
+      githubUrl: '',
+      notificationEmail: ctx.email,
+      coverNoteTemplate: genericCoverNote,
+      autoApplyAfterSync: false,
+      notifyOnSubmit: false,
+      notifyOnStatusUpdate: false,
+      maxAutoApplyPerBatch: 15,
+      followUpCadenceDays: 2,
+      onboardingCompleted: false,
+      isOwner: false,
+    },
+    jobs: catalog.jobs,
+    applications: [],
+    notifications: [],
+    syncMeta: catalog.syncMeta,
+  };
+}
+
+function loadStore(): StoreData {
+  const ctx = getActiveUserContext();
+  if (!ctx || ctx.isOwner) {
+    return loadOwnerStoreInternal();
+  }
+
+  const cached = userStores.get(ctx.userKey);
+  if (cached) {
+    return cached;
+  }
+
+  const resolvedPath = path.resolve(ctx.storePath);
+  const usersRoot = path.resolve(USERS_DIR);
+  if (!resolvedPath.startsWith(usersRoot + path.sep)) {
+    throw new Error('Invalid user store path.');
+  }
+
   try {
-    fs.mkdirSync(RESUMES_DIR, { recursive: true });
-    fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
+    if (fs.existsSync(resolvedPath)) {
+      const parsed = JSON.parse(fs.readFileSync(resolvedPath, 'utf8')) as StoreData;
+      if (parsed && parsed.profile && Array.isArray(parsed.jobs)) {
+        parsed.profile.isOwner = false;
+        if (parsed.profile.onboardingCompleted === undefined) {
+          parsed.profile.onboardingCompleted = false;
+        }
+        if (!Array.isArray(parsed.profile.preferredRoleCategories)) {
+          parsed.profile.preferredRoleCategories = [];
+        }
+        if (!Array.isArray(parsed.profile.enabledSources) || parsed.profile.enabledSources.length === 0) {
+          parsed.profile.enabledSources = DEFAULT_ENABLED_SOURCES;
+        }
+        if (!parsed.profile.notificationEmail) {
+          parsed.profile.notificationEmail = ctx.email;
+        }
+        if (!Array.isArray(parsed.applications)) parsed.applications = [];
+        if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
+        if (parsed.jobs.length === 0) {
+          const catalog = getPublicJobCatalog();
+          parsed.jobs = catalog.jobs;
+          parsed.syncMeta = catalog.syncMeta;
+        }
+        userStores.set(ctx.userKey, parsed);
+        return parsed;
+      }
+    }
   } catch (err) {
-    console.error('store.json write failed, kept in memory:', err);
+    console.error('User store read error, initializing clean user store:', err);
+  }
+
+  const initial = createNewUserStore(ctx);
+  userStores.set(ctx.userKey, initial);
+  try {
+    fs.mkdirSync(USERS_DIR, { recursive: true });
+    fs.mkdirSync(getSafeUserUploadsDir(ctx), { recursive: true });
+    fs.writeFileSync(resolvedPath, JSON.stringify(initial, null, 2));
+  } catch (err) {
+    console.error('User store write failed, keeping in memory:', err);
+  }
+  return initial;
+}
+
+function saveStore(store: StoreData): void {
+  const ctx = getActiveUserContext();
+  if (!ctx || ctx.isOwner) {
+    store.profile.isOwner = true;
+    memoryStore = store;
+    try {
+      fs.mkdirSync(RESUMES_DIR, { recursive: true });
+      fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
+    } catch (err) {
+      console.error('store.json write failed, kept in memory:', err);
+    }
+    return;
+  }
+
+  store.profile.isOwner = false;
+  userStores.set(ctx.userKey, store);
+  const resolvedPath = path.resolve(ctx.storePath);
+  const usersRoot = path.resolve(USERS_DIR);
+  if (!resolvedPath.startsWith(usersRoot + path.sep)) {
+    throw new Error('Invalid user store path.');
+  }
+  try {
+    fs.mkdirSync(USERS_DIR, { recursive: true });
+    fs.writeFileSync(resolvedPath, JSON.stringify(store, null, 2));
+  } catch (err) {
+    console.error('User store write failed, kept in memory:', err);
   }
 }
 
@@ -1142,6 +1365,13 @@ function evaluateJob(job: JobListing, profile: CandidateProfile): JobEvaluation 
     reasons.push(`আবশ্যক দক্ষতা অনুপস্থিত (${profile.mustHaveSkills.join(' বা ')})`);
   }
 
+  const preferredCategories = profile.preferredRoleCategories || [];
+  if (preferredCategories.length > 0 && job.roleCategory) {
+    if (preferredCategories.includes(job.roleCategory)) {
+      reasons.unshift(`আপনার পছন্দের ক্যাটাগরি: ${job.roleCategory}`);
+    }
+  }
+
   const qualifiesForAutoApply =
     skillMatchPct >= profile.minSkillMatchPct &&
     mustHaveSatisfied &&
@@ -1194,15 +1424,14 @@ function renderCoverNote(
     .replace(/\{\{company\}\}/g, job.company)
     .replace(
       /\{\{matchedSkills\}\}/g,
-      matchedSkills.length > 0 ? matchedSkills.join(', ') : profile.skills.slice(0, 4).join(', ')
+      matchedSkills.length > 0
+        ? matchedSkills.join(', ')
+        : profile.skills.slice(0, 4).join(', ') || job.requiredSkills.slice(0, 4).join(', ')
     )
-    .replace(/\{\{fullName\}\}/g, profile.fullName)
-    .replace(
-      /\{\{portfolioUrl\}\}/g,
-      profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'
-    )
-    .replace(/\{\{linkedinUrl\}\}/g, profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426')
-    .replace(/\{\{phone\}\}/g, profile.phone || '+8801748008483')
+    .replace(/\{\{fullName\}\}/g, profile.fullName || 'Candidate')
+    .replace(/\{\{portfolioUrl\}\}/g, profile.portfolioUrl || '')
+    .replace(/\{\{linkedinUrl\}\}/g, profile.linkedinUrl || '')
+    .replace(/\{\{phone\}\}/g, profile.phone || '')
     .replace(/\{\{recruiterNameOrTeam\}\}/g, job.recruiterName || `${job.company} Hiring Team`);
 }
 
@@ -1342,15 +1571,162 @@ function buildFilenamePart(raw: string, fallback: string, maxLen = 24): string {
 function buildTemplateApplicationKit(
   job: JobListing,
   profile: CandidateProfile,
-  matchedSkills: string[]
+  matchedSkills: string[],
+  isOwner = false
 ): PreparedApplicationKit {
+  const companyPart = buildFilenamePart(job.company, 'Company', 22);
+  const rolePart = buildFilenamePart(job.title, 'Role', 26);
+  const greeting = job.recruiterName
+    ? `Dear ${job.recruiterName},`
+    : `Dear Hiring Manager,`;
+
+  if (!isOwner) {
+    const name = (profile.fullName || 'Candidate').trim();
+    const phone = (profile.phone || '').trim();
+    const email = (profile.notificationEmail || '').trim();
+    const portfolio = (profile.portfolioUrl || '').trim();
+    const linkedin = (profile.linkedinUrl || '').trim();
+    const location = (profile.targetLocation || 'Bangladesh').trim();
+    const namePart = buildFilenamePart(name, 'Candidate', 24);
+    const skillHighlight =
+      matchedSkills.length > 0
+        ? matchedSkills.slice(0, 8).join(', ')
+        : profile.skills.slice(0, 8).join(', ') ||
+          job.requiredSkills.slice(0, 8).join(', ') ||
+          'problem solving, communication, and execution';
+
+    const contactLineParts = [phone, email, location, portfolio.replace(/^https?:\/\//i, '').replace(/\/$/, '')].filter(Boolean);
+    const uploadedCvSource = (
+      profile.cvTemplate?.templateText ||
+      profile.activeResume?.extractedText ||
+      ''
+    ).trim();
+    const uploadedCoverSource = (profile.cvTemplate?.coverLetterTemplateText || '').trim();
+
+    const personalizedCvText = uploadedCvSource
+      ? [
+          name.toUpperCase(),
+          profile.headline?.trim() || `Tailored CV for ${job.title} at ${job.company}`,
+          contactLineParts.join(' | '),
+          '',
+          'TARGET ROLE ALIGNMENT',
+          `Position: ${job.title} — ${job.company}`,
+          `Matched Skills: ${skillHighlight}`,
+          '',
+          'EXPERIENCE & BACKGROUND (FROM YOUR UPLOADED CV)',
+          uploadedCvSource.slice(0, 6500),
+        ].join('\n')
+      : [
+          name.toUpperCase(),
+          profile.headline?.trim() || `Applicant for ${job.title}`,
+          contactLineParts.join(' | '),
+          '',
+          'TARGET ROLE',
+          `${job.title} at ${job.company}`,
+          '',
+          'KEY SKILLS',
+          skillHighlight,
+          '',
+          'NOTE',
+          'Upload your CV in Profile or Onboarding to tailor this automatically from your real experience.',
+        ].join('\n');
+
+    const signatureLines = [
+      name,
+      ...(profile.headline?.trim() ? [profile.headline.trim()] : []),
+      ...(phone ? [`Phone: ${phone}`] : []),
+      ...(email ? [`Email: ${email}`] : []),
+      ...(portfolio ? [`Portfolio: ${portfolio}`] : []),
+      ...(linkedin ? [`LinkedIn: ${linkedin}`] : []),
+    ];
+
+    const personalizedCoverLetter = uploadedCoverSource
+      ? [
+          name.toUpperCase(),
+          location,
+          ...(phone ? [`Phone: ${phone}`] : []),
+          ...(email ? [`Email: ${email}`] : []),
+          ...(portfolio ? [`Portfolio: ${portfolio}`] : []),
+          '',
+          `Subject: Application for the ${job.title} Position at ${job.company}`,
+          '',
+          greeting,
+          '',
+          uploadedCoverSource.slice(0, 5000),
+          '',
+          `Specifically for the ${job.title} role at ${job.company}, I am ready to apply my strengths in ${skillHighlight}.`,
+          '',
+          'Sincerely,',
+          name,
+        ].join('\n')
+      : [
+          name.toUpperCase(),
+          location,
+          ...(phone ? [`Phone: ${phone}`] : []),
+          ...(email ? [`Email: ${email}`] : []),
+          ...(portfolio ? [`Portfolio: ${portfolio}`] : []),
+          '',
+          `Subject: Application for the ${job.title} Position at ${job.company}`,
+          '',
+          greeting,
+          '',
+          `I am writing to express my interest in the ${job.title} position at ${job.company}. My background and strengths align well with ${skillHighlight}.`,
+          '',
+          `I am confident I can contribute effectively to ${job.company}'s goals through structured execution, clear communication, and continuous improvement. Please find my CV attached for your review.`,
+          '',
+          `Thank you for considering my application. I look forward to hearing from you and discussing how I can add value to your team.`,
+          '',
+          'Sincerely,',
+          name,
+        ].join('\n');
+
+    const coldEmailSubject = `Application: ${job.title} at ${job.company} — ${name}`;
+    const personalizedColdEmail = [
+      greeting,
+      '',
+      `I hope you are doing well. I am applying for the ${job.title} position at ${job.company} and have attached my CV for your consideration.`,
+      '',
+      `Relevant strengths: ${skillHighlight}.`,
+      ...(portfolio || linkedin
+        ? [[portfolio ? `Portfolio: ${portfolio}` : '', linkedin ? `LinkedIn: ${linkedin}` : ''].filter(Boolean).join(' | ')]
+        : []),
+      '',
+      `I would welcome the chance to discuss how I can contribute to your team.`,
+      '',
+      'Best regards,',
+      ...signatureLines,
+    ].join('\n');
+
+    const portalPitch = `I am excited to apply for the ${job.title} role at ${job.company}. My key strengths include ${skillHighlight}, and I am eager to contribute value to your team right away.`;
+    const chatOrCallScript = `Hi ${job.recruiterName || `${job.company} HR team`}, this is ${name}. I just applied for the ${job.title} role at ${job.company} (${skillHighlight}). Could we connect briefly about the role?${phone ? ` Phone: ${phone}` : ''}`;
+    const followUpScript = `${greeting}\n\nI wanted to kindly follow up on my application for the ${job.title} role at ${job.company}. I remain very interested and would appreciate any update on the next steps.${phone ? `\n\nYou can reach me anytime at ${phone}.` : ''}\n\nBest regards,\n${name}`;
+
+    const actionTip = job.recruiterEmail
+      ? `প্রথমে আপনার আপলোড করা মূল সিভি অথবা এডিট করা তৈরিকৃত সিভি বেছে নিন, তারপর পোর্টালে আবেদন করেই ${job.recruiterEmail} ঠিকানায় সরাসরি ইমেইল পাঠান।`
+      : `আগে ঠিক করুন কোন সিভি পাঠাবেন (আপলোড করা সিভি বা তৈরিকৃত সিভি), প্রয়োজনে কভার লেটার এডিট করে সেভ করুন এবং এরপর আবেদন লিংক ওপেন করুন।`;
+
+    return {
+      recommendedCvFilename: `${namePart}_CV_${companyPart}_${rolePart}.pdf`,
+      recommendedCoverLetterFilename: `${namePart}_CoverLetter_${companyPart}_${rolePart}.pdf`,
+      personalizedCvText,
+      personalizedCoverLetter,
+      personalizedColdEmail,
+      coldEmailSubject,
+      portalPitch,
+      chatOrCallScript,
+      followUpScript,
+      actionTip,
+      generatedAt: new Date().toISOString(),
+      generatedBy: 'template',
+      selectedCvSource: 'portfolio',
+    };
+  }
+
   const name = profile.fullName || 'Shah Istiak Shanto';
   const phone = profile.phone || '+880 1748 008483';
   const email = profile.notificationEmail || 'istiak2426@gmail.com';
   const portfolio = profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/';
   const linkedin = profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426';
-  const companyPart = buildFilenamePart(job.company, 'Company', 22);
-  const rolePart = buildFilenamePart(job.title, 'Role', 26);
   const namePart = buildFilenamePart(name, 'Shah_Istiak_Shanto', 24);
   const isSales = job.roleCategory === 'Sales & Marketing';
   const skillHighlight =
@@ -1421,10 +1797,6 @@ function buildTemplateApplicationKit(
     'B.SC. IN COMPUTER SCIENCE & ENGINEERING | Bangladesh University of Business & Technology (BUBT) | 2015–2019 | CGPA: 2.95/4.00',
     'HIGHER SECONDARY CERTIFICATE | Bangladesh Navy College, Dhaka | 2012–2014 | GPA: 4.80/5.00',
   ].join('\n');
-
-  const greeting = job.recruiterName
-    ? `Dear ${job.recruiterName},`
-    : `Dear Hiring Manager,`;
 
   const personalizedCoverLetter = [
     name.toUpperCase(),
@@ -3466,6 +3838,194 @@ async function syncAllLiveJobs(
   return store;
 }
 
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const FIREBASE_CONFIG_PATH = path.resolve(process.cwd(), 'firebase-applet-config.json');
+const PRIVATE_ASSETS_DIR = path.resolve(process.cwd(), 'public', 'assets', 'aistudio');
+
+let cachedFirebaseProjectId: string | null = null;
+let cachedCerts: Record<string, string> = {};
+let cachedCertsExpiryMs = 0;
+
+function getFirebaseProjectId(): string {
+  if (cachedFirebaseProjectId) return cachedFirebaseProjectId;
+  try {
+    const raw = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_PATH, 'utf8'));
+    if (typeof raw?.projectId === 'string' && raw.projectId.trim()) {
+      const pid = raw.projectId.trim();
+      cachedFirebaseProjectId = pid;
+      return pid;
+    }
+  } catch {
+    // Fallback below
+  }
+  return process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0288594606';
+}
+
+function getAllowedOwnerEmail(): string {
+  return (process.env.ALLOWED_OWNER_EMAIL || 'istiak2426@gmail.com').trim().toLowerCase();
+}
+
+async function getFirebasePublicCerts(): Promise<Record<string, string>> {
+  if (Date.now() < cachedCertsExpiryMs && Object.keys(cachedCerts).length > 0) {
+    return cachedCerts;
+  }
+  const res = await fetch(FIREBASE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error('Could not fetch Google auth certificates.');
+  }
+  const certs = (await res.json()) as Record<string, string>;
+  const cacheControl = res.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) : 300;
+  cachedCerts = certs;
+  cachedCertsExpiryMs = Date.now() + maxAgeSec * 1000;
+  return certs;
+}
+
+function base64UrlToBuffer(segment: string): Buffer {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+async function verifyFirebaseIdToken(
+  token: string
+): Promise<{ uid: string; email: string; emailVerified: boolean; name: string }> {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Invalid token format.');
+  }
+  const [headerB64, payloadB64, sigB64] = parts;
+  const header = JSON.parse(base64UrlToBuffer(headerB64).toString('utf8')) as {
+    alg?: string;
+    kid?: string;
+  };
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported token algorithm.');
+  }
+
+  let certs = await getFirebasePublicCerts();
+  let cert = certs[header.kid];
+  if (!cert) {
+    // Refresh once in case keys rotated
+    cachedCertsExpiryMs = 0;
+    certs = await getFirebasePublicCerts();
+    cert = certs[header.kid];
+  }
+  if (!cert) {
+    throw new Error('Unknown token signing key.');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const isValid = verifier.verify(cert, base64UrlToBuffer(sigB64));
+  if (!isValid) {
+    throw new Error('Invalid token signature.');
+  }
+
+  const payload = JSON.parse(base64UrlToBuffer(payloadB64).toString('utf8')) as {
+    iss?: string;
+    aud?: string;
+    exp?: number;
+    iat?: number;
+    sub?: string;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  };
+
+  const projectId = getFirebaseProjectId();
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error('Invalid token issuer.');
+  }
+  if (payload.aud !== projectId) {
+    throw new Error('Invalid token audience.');
+  }
+  if (!payload.sub || typeof payload.sub !== 'string') {
+    throw new Error('Missing token subject.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Token expired.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 60) {
+    throw new Error('Invalid token issued-at time.');
+  }
+
+  return {
+    uid: payload.sub,
+    email: (payload.email || '').trim().toLowerCase(),
+    emailVerified: payload.email_verified === true,
+    name: typeof payload.name === 'string' ? payload.name.trim() : '',
+  };
+}
+
+async function requireAuthenticatedUser(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): Promise<void> {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'এই তথ্য দেখতে অনুগ্রহ করে আগে সাইন ইন করুন।' });
+    return;
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    res.status(401).json({ error: 'এই তথ্য দেখতে অনুগ্রহ করে আগে সাইন ইন করুন।' });
+    return;
+  }
+  try {
+    const claims = await verifyFirebaseIdToken(token);
+    if (!claims.emailVerified || !claims.email) {
+      res.status(403).json({
+        error: 'অনুগ্রহ করে যাচাইকৃত Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।',
+      });
+      return;
+    }
+
+    const isOwner = claims.email === getAllowedOwnerEmail();
+    const userKey = isOwner
+      ? 'owner'
+      : crypto.createHash('sha256').update(claims.uid).digest('hex').slice(0, 32);
+
+    const storePath = isOwner
+      ? STORE_PATH
+      : path.resolve(USERS_DIR, `${userKey}.json`);
+    const uploadsDir = isOwner
+      ? RESUMES_DIR
+      : path.resolve(USERS_UPLOADS_DIR, userKey);
+
+    if (!isOwner) {
+      if (
+        !storePath.startsWith(path.resolve(USERS_DIR) + path.sep) ||
+        !uploadsDir.startsWith(path.resolve(USERS_UPLOADS_DIR) + path.sep)
+      ) {
+        res.status(403).json({ error: 'অবৈধ ব্যবহারকারী পথ।' });
+        return;
+      }
+    }
+
+    const ctx: UserContext = {
+      uid: claims.uid,
+      email: claims.email,
+      name: claims.name,
+      isOwner,
+      userKey,
+      storePath,
+      uploadsDir,
+    };
+
+    userContextStorage.run(ctx, () => {
+      next();
+    });
+  } catch {
+    res.status(401).json({ error: 'সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।' });
+  }
+}
+
 export function createApiApp(): express.Express {
   const app = express();
   const upload = multer({
@@ -3475,10 +4035,53 @@ export function createApiApp(): express.Express {
 
   app.use(express.json({ limit: '4mb' }));
 
+  // Prevent unauthenticated direct static access to private CV / Cover Letter PDFs
+  app.use('/assets/aistudio', (_req, res) => {
+    res.status(401).json({ error: 'এই ফাইলটি দেখতে অনুগ্রহ করে আগে সাইন ইন করুন।' });
+  });
+
+  // Enforce verified Google login and per-user data isolation on every /api/* endpoint
+  app.use('/api', requireAuthenticatedUser);
+
+  // Authenticated download/preview route for owner master PDFs inside public/assets/aistudio
+  app.get('/api/assets/:filename', (req, res) => {
+    const ctx = getActiveUserContext();
+    if (!ctx?.isOwner) {
+      res.status(403).json({ error: 'এই ফাইলটি দেখার অনুমতি নেই।' });
+      return;
+    }
+    const rawName = String(req.params.filename || '');
+    if (!/^[A-Za-z0-9_.-]+\.pdf$/i.test(rawName)) {
+      res.status(400).json({ error: 'অবৈধ ফাইলের নাম।' });
+      return;
+    }
+    const resolved = path.resolve(PRIVATE_ASSETS_DIR, rawName);
+    if (!resolved.startsWith(PRIVATE_ASSETS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).json({ error: 'ফাইলটি পাওয়া যায়নি।' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `inline; filename="${rawName.replace(/["\r\n]/g, '_')}"`);
+    res.sendFile(resolved);
+  });
+
   app.get('/api/bootstrap', async (_req, res) => {
+    const ctx = getActiveUserContext();
     const store = loadStore();
-    if (store.jobs.length === 0 && !store.syncMeta.lastSyncedAt) {
-      await syncAllLiveJobs(store);
+    if (store.jobs.length === 0) {
+      if (ctx?.isOwner && !store.syncMeta.lastSyncedAt) {
+        await syncAllLiveJobs(store);
+      } else {
+        const catalog = getPublicJobCatalog();
+        store.jobs = catalog.jobs;
+        store.syncMeta = catalog.syncMeta;
+        saveStore(store);
+      }
+    }
+    store.profile.isOwner = Boolean(ctx?.isOwner);
+    if (ctx?.isOwner) {
+      store.profile.onboardingCompleted = true;
     }
     res.json({
       profile: store.profile,
@@ -3490,18 +4093,32 @@ export function createApiApp(): express.Express {
   });
 
   app.put('/api/profile', (req, res) => {
+    const ctx = getActiveUserContext();
     const store = loadStore();
-    const patch = req.body as Partial<CandidateProfile>;
+    const rawPatch = (req.body || {}) as Partial<CandidateProfile>;
+    // Never trust client-supplied authorization flags
+    const { isOwner: _ignoreOwner, activeResume: _ignoreResume, ...patch } = rawPatch;
 
+    const nowIso = new Date().toISOString();
     store.profile = {
       ...store.profile,
       ...patch,
+      isOwner: Boolean(ctx?.isOwner),
       skills: Array.isArray(patch.skills)
-        ? Array.from(new Set(patch.skills.map((s) => s.trim()).filter(Boolean)))
+        ? Array.from(new Set(patch.skills.map((s) => String(s).trim()).filter(Boolean)))
         : store.profile.skills,
       mustHaveSkills: Array.isArray(patch.mustHaveSkills)
-        ? Array.from(new Set(patch.mustHaveSkills.map((s) => s.trim()).filter(Boolean)))
+        ? Array.from(new Set(patch.mustHaveSkills.map((s) => String(s).trim()).filter(Boolean)))
         : store.profile.mustHaveSkills,
+      preferredRoleCategories: Array.isArray(patch.preferredRoleCategories)
+        ? Array.from(
+            new Set(patch.preferredRoleCategories.map((c) => String(c).trim()).filter(Boolean))
+          )
+        : store.profile.preferredRoleCategories || [],
+      onboardingCompleted:
+        typeof patch.onboardingCompleted === 'boolean'
+          ? patch.onboardingCompleted
+          : store.profile.onboardingCompleted,
       minSalary:
         typeof patch.minSalary === 'number'
           ? Math.max(0, patch.minSalary)
@@ -3526,9 +4143,25 @@ export function createApiApp(): express.Express {
           : store.profile.followUpCadenceDays || 2,
       cvTemplate: patch.cvTemplate
         ? {
-            ...(store.profile.cvTemplate || createInitialStore().profile.cvTemplate!),
-            ...patch.cvTemplate,
-            updatedAt: new Date().toISOString(),
+            id: patch.cvTemplate.id || store.profile.cvTemplate?.id || `tpl_${Date.now()}`,
+            filename:
+              patch.cvTemplate.filename ||
+              store.profile.cvTemplate?.filename ||
+              'my_cv_template.txt',
+            mimeType:
+              patch.cvTemplate.mimeType || store.profile.cvTemplate?.mimeType || 'text/plain',
+            uploadedAt:
+              patch.cvTemplate.uploadedAt || store.profile.cvTemplate?.uploadedAt || nowIso,
+            templateText:
+              patch.cvTemplate.templateText ?? store.profile.cvTemplate?.templateText ?? '',
+            coverLetterTemplateText:
+              patch.cvTemplate.coverLetterTemplateText ??
+              store.profile.cvTemplate?.coverLetterTemplateText ??
+              '',
+            coverLetterFilename:
+              patch.cvTemplate.coverLetterFilename ??
+              store.profile.cvTemplate?.coverLetterFilename,
+            updatedAt: nowIso,
           }
         : store.profile.cvTemplate,
     };
@@ -3542,6 +4175,7 @@ export function createApiApp(): express.Express {
 
   app.post('/api/resume/upload', upload.single('resume'), (req, res) => {
     try {
+      const ctx = getActiveUserContext();
       const file = req.file;
       if (!file) {
         res.status(400).json({ error: 'কোনো রিজিউমি ফাইল পাওয়া যায়নি।' });
@@ -3549,16 +4183,29 @@ export function createApiApp(): express.Express {
       }
 
       const store = loadStore();
+      const uploadsDir = getSafeUserUploadsDir(ctx);
       const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
       const diskName = `${Date.now()}_${safeName}`;
-      memoryResumes.set(diskName, {
-        buffer: file.buffer,
-        mimeType: file.mimetype || 'application/octet-stream',
-      });
+      const memKey = ctx && !ctx.isOwner ? `${ctx.userKey}:${diskName}` : diskName;
+
+      if (ctx && !ctx.isOwner) {
+        userMemoryResumes.set(memKey, {
+          buffer: file.buffer,
+          mimeType: file.mimetype || 'application/octet-stream',
+        });
+      } else {
+        memoryResumes.set(diskName, {
+          buffer: file.buffer,
+          mimeType: file.mimetype || 'application/octet-stream',
+        });
+      }
 
       try {
-        fs.mkdirSync(RESUMES_DIR, { recursive: true });
-        fs.writeFileSync(path.join(RESUMES_DIR, diskName), file.buffer);
+        fs.mkdirSync(uploadsDir, { recursive: true });
+        const targetPath = path.resolve(uploadsDir, diskName);
+        if (targetPath.startsWith(path.resolve(uploadsDir) + path.sep)) {
+          fs.writeFileSync(targetPath, file.buffer);
+        }
       } catch (err) {
         console.error('Disk write skipped, stored in memory:', err);
       }
@@ -3583,7 +4230,25 @@ export function createApiApp(): express.Express {
 
       store.profile.activeResume = resumeInfo;
 
-      if (req.body?.mergeSkills === 'true' && extractedSkills.length > 0) {
+      // Mirror uploaded CV text into user's cvTemplate if they don't have one yet (non-owners)
+      if (!ctx?.isOwner && extractedText.length >= 20) {
+        const nowIso = new Date().toISOString();
+        store.profile.cvTemplate = {
+          id: store.profile.cvTemplate?.id || `tpl_${Date.now()}`,
+          filename: file.originalname,
+          mimeType: file.mimetype || 'text/plain',
+          uploadedAt: nowIso,
+          updatedAt: nowIso,
+          templateText: extractedText.slice(0, 12000),
+          coverLetterTemplateText: store.profile.cvTemplate?.coverLetterTemplateText || '',
+          coverLetterFilename: store.profile.cvTemplate?.coverLetterFilename,
+        };
+      }
+
+      if (
+        (req.body?.mergeSkills === 'true' || (!ctx?.isOwner && store.profile.skills.length === 0)) &&
+        extractedSkills.length > 0
+      ) {
         const merged = new Set([...store.profile.skills, ...extractedSkills]);
         store.profile.skills = Array.from(merged);
       }
@@ -3603,12 +4268,14 @@ export function createApiApp(): express.Express {
 
   app.post('/api/template/upload', upload.single('template'), (req, res) => {
     try {
+      const ctx = getActiveUserContext();
       const file = req.file;
       if (!file) {
         res.status(400).json({ error: 'কোনো CV বা কভার লেটার টেমপ্লেট ফাইল পাওয়া যায়নি।' });
         return;
       }
 
+      const docType = req.body?.docType === 'cover' ? 'cover' : 'resume';
       const store = loadStore();
       const extractedText = extractResumeText(
         file.buffer,
@@ -3619,25 +4286,52 @@ export function createApiApp(): express.Express {
       if (!extractedText || extractedText.length < 20) {
         res.status(400).json({
           error:
-            'আপলোড করা ফাইল থেকে পড়ার মতো টেক্সট পাওয়া যায়নি। অনুগ্রহ করে PDF, DOCX, TXT বা MD টেমপ্লেট ব্যবহার করুন।',
+            'আপলোড করা ফাইল থেকে পড়ার মতো টেক্সট পাওয়া যায়নি। অনুগ্রহ করে PDF, DOCX, TXT বা MD ফাইল ব্যবহার করুন।',
         });
         return;
       }
 
-      const nowIso = new Date().toISOString();
-      const existingCover =
-        store.profile.cvTemplate?.coverLetterTemplateText ||
-        DEFAULT_COVER_LETTER_TEMPLATE_TEXT;
+      // Save file safely in user's isolated upload directory
+      try {
+        const uploadsDir = getSafeUserUploadsDir(ctx);
+        const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const diskName = `${Date.now()}_${docType}_${safeName}`;
+        fs.mkdirSync(uploadsDir, { recursive: true });
+        const targetPath = path.resolve(uploadsDir, diskName);
+        if (targetPath.startsWith(path.resolve(uploadsDir) + path.sep)) {
+          fs.writeFileSync(targetPath, file.buffer);
+        }
+      } catch (err) {
+        console.error('Template disk write skipped:', err);
+      }
 
-      const templateInfo: CvTemplateInfo = {
-        id: `tpl_${Date.now()}`,
-        filename: file.originalname,
-        mimeType: file.mimetype || 'text/plain',
-        uploadedAt: nowIso,
-        updatedAt: nowIso,
-        templateText: extractedText.slice(0, 12000),
-        coverLetterTemplateText: existingCover,
-      };
+      const nowIso = new Date().toISOString();
+      const prev = store.profile.cvTemplate;
+      const defaultCover = ctx?.isOwner ? DEFAULT_COVER_LETTER_TEMPLATE_TEXT : '';
+
+      const templateInfo: CvTemplateInfo =
+        docType === 'cover'
+          ? {
+              id: prev?.id || `tpl_${Date.now()}`,
+              filename: prev?.filename || store.profile.activeResume?.filename || 'my_cv_template.txt',
+              mimeType: prev?.mimeType || 'text/plain',
+              uploadedAt: prev?.uploadedAt || nowIso,
+              updatedAt: nowIso,
+              templateText:
+                prev?.templateText || store.profile.activeResume?.extractedText || '',
+              coverLetterTemplateText: extractedText.slice(0, 12000),
+              coverLetterFilename: file.originalname,
+            }
+          : {
+              id: `tpl_${Date.now()}`,
+              filename: file.originalname,
+              mimeType: file.mimetype || 'text/plain',
+              uploadedAt: nowIso,
+              updatedAt: nowIso,
+              templateText: extractedText.slice(0, 12000),
+              coverLetterTemplateText: prev?.coverLetterTemplateText || defaultCover,
+              coverLetterFilename: prev?.coverLetterFilename,
+            };
 
       store.profile.cvTemplate = templateInfo;
       saveStore(store);
@@ -3648,20 +4342,31 @@ export function createApiApp(): express.Express {
       });
     } catch (err: any) {
       res.status(500).json({
-        error: err?.message || 'CV টেমপ্লেট আপলোড করতে ব্যর্থ হয়েছে।',
+        error: err?.message || 'ফাইল আপলোড করতে ব্যর্থ হয়েছে।',
       });
     }
   });
 
   app.get('/api/resumes/:filename', (req, res) => {
-    const safeFile = path.basename(req.params.filename);
-    const fullPath = path.join(RESUMES_DIR, safeFile);
-    if (fs.existsSync(fullPath)) {
+    const ctx = getActiveUserContext();
+    const uploadsDir = getSafeUserUploadsDir(ctx);
+    const safeFile = path.basename(String(req.params.filename || ''));
+    if (!safeFile || !/^[A-Za-z0-9_.-]+$/.test(safeFile)) {
+      res.status(400).send('অবৈধ ফাইলের নাম।');
+      return;
+    }
+    const fullPath = path.resolve(uploadsDir, safeFile);
+    if (fullPath.startsWith(path.resolve(uploadsDir) + path.sep) && fs.existsSync(fullPath)) {
+      res.setHeader('Cache-Control', 'private, no-store');
       res.sendFile(fullPath);
       return;
     }
-    const cached = memoryResumes.get(safeFile);
+    const cached =
+      ctx && !ctx.isOwner
+        ? userMemoryResumes.get(`${ctx.userKey}:${safeFile}`)
+        : memoryResumes.get(safeFile);
     if (cached) {
+      res.setHeader('Cache-Control', 'private, no-store');
       res.type(cached.mimeType).send(cached.buffer);
       return;
     }
@@ -4318,11 +5023,13 @@ export function createApiApp(): express.Express {
         companyAddress: appRecord!.companyAddress,
       };
 
+      const ctx = getActiveUserContext();
       const evalResult = evaluateJob(syntheticJob, store.profile);
       let kit: PreparedApplicationKit = buildTemplateApplicationKit(
         syntheticJob,
         store.profile,
-        evalResult.matchedSkills
+        evalResult.matchedSkills,
+        Boolean(ctx?.isOwner)
       );
 
       const apiKey = process.env.GEMINI_API_KEY;
@@ -4337,22 +5044,35 @@ export function createApiApp(): express.Express {
             },
           });
 
-          const cvTemplate =
-            store.profile.cvTemplate?.templateText || DEFAULT_CV_TEMPLATE_TEXT;
-          const coverTemplate =
-            store.profile.cvTemplate?.coverLetterTemplateText ||
-            DEFAULT_COVER_LETTER_TEMPLATE_TEXT;
-          const resumeTruth =
-            store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT;
+          const cvTemplate = ctx?.isOwner
+            ? store.profile.cvTemplate?.templateText || DEFAULT_CV_TEMPLATE_TEXT
+            : store.profile.cvTemplate?.templateText || store.profile.activeResume?.extractedText || '';
+          const coverTemplate = ctx?.isOwner
+            ? store.profile.cvTemplate?.coverLetterTemplateText || DEFAULT_COVER_LETTER_TEMPLATE_TEXT
+            : store.profile.cvTemplate?.coverLetterTemplateText || '';
+          const resumeTruth = ctx?.isOwner
+            ? store.profile.activeResume?.extractedText || DEFAULT_CV_TEMPLATE_TEXT
+            : store.profile.activeResume?.extractedText || store.profile.cvTemplate?.templateText || '';
 
-          const prompt = `Update directly OVER the candidate's two MASTER BASE FILES below (Master Resume & Master Cover Letter) to tailor them specifically for the target POSITION and day-to-day TASKS.
+          const contactLine = [
+            store.profile.fullName || 'Candidate',
+            store.profile.phone,
+            store.profile.notificationEmail,
+            store.profile.portfolioUrl,
+            store.profile.linkedinUrl,
+          ]
+            .filter(Boolean)
+            .join(' | ');
+
+          const prompt = ctx?.isOwner
+            ? `Update directly OVER the candidate's two MASTER BASE FILES below (Master Resume & Master Cover Letter) to tailor them specifically for the target POSITION and day-to-day TASKS.
 
 CRITICAL RULES:
 1. DO NOT invent a new generic format. Preserve the EXACT section structure and voice of BOTH master files:
    - For personalizedCvText: keep the exact headings "HOW I WORK", "TOOLKIT", "PROBLEMS I'VE SOLVED", "EXPERIENCE", "EDUCATION". Adapt the tagline under the name, reorder/sharpen the bullets inside HOW I WORK, TOOLKIT, PROBLEMS I'VE SOLVED, and EXPERIENCE so they directly address the target position and tasks at ${syntheticJob.company}.
    - For personalizedCoverLetter: keep the exact header block (SHAH ISTIAK SHANTO / Dhaka, Bangladesh / Phone / Email / Portfolio), the line "Subject: Application for the ${syntheticJob.title} Position at ${syntheticJob.company}", greeting ("${syntheticJob.recruiterName ? `Dear ${syntheticJob.recruiterName},` : 'Dear Hiring Manager,'}"), the exact 5-paragraph flow, and closing ("Sincerely,\\nShah Istiak Shanto"). Rewrite each paragraph smoothly over the master text to highlight how Shanto's real experience maps to the target role's actual tasks.
 2. Only use verified facts from the master files & projects (Prothom Alo, bdnews24.com, Walton Digi-Tech Industries Ltd. / Jonoshumari 2022 400,000+ tablets, B.Sc. CSE BUBT 2015–2019 CGPA 2.95/4.00, HSC Bangladesh Navy College 2012–2014 GPA 4.80/5.00, Factory ERP - Indigo Denim, Editorial platform - Doinik Obhimot [https://doinikobhimot.vercel.app/], Explore Electronics). Never invent employers, dates, degrees, or fake projects.
-3. Exact contact info: ${store.profile.fullName} | ${store.profile.phone || '+8801748008483'} | ${store.profile.notificationEmail || 'istiak2426@gmail.com'} | ${store.profile.portfolioUrl || 'https://shahistiakshanto.netlify.app/'} | ${store.profile.linkedinUrl || 'https://www.linkedin.com/in/istiak2426'}.
+3. Exact contact info: ${contactLine}.
 4. Do NOT add visa sponsorship, DOB, or German language claims unless the target job explicitly asks for international relocation.
 
 TARGET POSITION & TASKS:
@@ -4374,6 +5094,34 @@ MASTER COVER LETTER FILE (update directly over this structure & flow):
 ${coverTemplate.slice(0, 2400)}
 
 ADDITIONAL VERIFIED CONTEXT:
+${resumeTruth.slice(0, 1200)}`
+            : `Tailor the candidate's CV, cover letter, and recruiter outreach strictly using ONLY the candidate's own uploaded CV, cover letter, and profile info below.
+
+CRITICAL RULES:
+1. Never invent employers, degrees, dates, projects, or contact details that are not present in the candidate's data below.
+2. Preserve the candidate's voice and real experience while sharpening alignment to the target position and tasks at ${syntheticJob.company}.
+3. Exact contact info to include in signature (omit any missing field): ${contactLine}.
+4. Greeting: "${syntheticJob.recruiterName ? `Dear ${syntheticJob.recruiterName},` : 'Dear Hiring Manager,'}".
+
+TARGET POSITION & TASKS:
+- Role: ${syntheticJob.title}
+- Category: ${syntheticJob.roleCategory || 'General'}
+- Company: ${syntheticJob.company}
+- Location: ${syntheticJob.location}
+- Required Skills: ${syntheticJob.requiredSkills.join(', ')}
+- Job Description: ${(syntheticJob.description || '').slice(0, 2000)}
+- Requirements: ${(syntheticJob.requirements || '').slice(0, 900)}
+
+CANDIDATE SKILLS:
+${(store.profile.skills || []).join(', ') || 'Not specified'}
+
+CANDIDATE CV BASE TEXT:
+${cvTemplate.slice(0, 3600) || 'Not uploaded yet'}
+
+CANDIDATE COVER LETTER BASE TEXT:
+${coverTemplate.slice(0, 2400) || 'Not uploaded yet'}
+
+ADDITIONAL RESUME TEXT:
 ${resumeTruth.slice(0, 1200)}`;
 
           let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
@@ -4658,8 +5406,12 @@ ${resumeTruth.slice(0, 1200)}`;
       status?: 'Saved' | 'Applied';
     };
 
-    if (!store.profile.activeResume) {
-      res.status(400).json({ error: 'আবেদন জমা দেওয়ার আগে অনুগ্রহ করে একটি রিজিউমি আপলোড করুন।' });
+    const hasCvReady = Boolean(
+      store.profile.activeResume ||
+        store.jobs.find((j) => j.id === jobId)?.preparedKit?.personalizedCvText
+    );
+    if (!hasCvReady) {
+      res.status(400).json({ error: 'আবেদন জমা দেওয়ার আগে অনুগ্রহ করে আপনার সিভি আপলোড করুন।' });
       return;
     }
 
@@ -4719,8 +5471,11 @@ ${resumeTruth.slice(0, 1200)}`;
       resumeFilename:
         job.preparedKit?.selectedCvSource === 'generated'
           ? job.preparedKit.recommendedCvFilename
-          : store.profile.activeResume.filename,
-      selectedCvSource: job.preparedKit?.selectedCvSource || 'portfolio',
+          : store.profile.activeResume?.filename || job.preparedKit?.recommendedCvFilename || 'CV.pdf',
+      selectedCvSource:
+        store.profile.activeResume
+          ? job.preparedKit?.selectedCvSource || 'portfolio'
+          : 'generated',
       matchedSkills: evalResult.matchedSkills,
       skillMatchPct: evalResult.skillMatchPct,
       tailoredCoverNote:
@@ -4762,14 +5517,14 @@ ${resumeTruth.slice(0, 1200)}`;
       notes:
         initialStatus === 'Saved'
           ? `Saved to follow-up list. Portal: ${job.applyUrl}`
-          : `Applied with ${job.preparedKit?.recommendedCvFilename || store.profile.activeResume.filename}. Follow up in ${cadenceDays} business days.`,
+          : `Applied with ${job.preparedKit?.recommendedCvFilename || store.profile.activeResume?.filename || 'CV.pdf'}. Follow up in ${cadenceDays} business days.`,
       timeline: [
         {
           id: `evt_${Date.now()}`,
           timestamp: nowIso,
           type: 'APPLIED',
           title: `Moved to Follow-Up (${methodLabel})`,
-          detail: `${job.preparedKit?.recommendedCvFilename || store.profile.activeResume.filename} (${evalResult.skillMatchPct}% match)`,
+          detail: `${job.preparedKit?.recommendedCvFilename || store.profile.activeResume?.filename || 'CV.pdf'} (${evalResult.skillMatchPct}% match)`,
         },
       ],
     };

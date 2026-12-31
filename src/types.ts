@@ -65,6 +65,7 @@ export interface CvTemplateInfo {
   updatedAt: string;
   templateText: string;
   coverLetterTemplateText: string;
+  coverLetterFilename?: string;
 }
 
 export interface CandidateProfile {
@@ -93,6 +94,9 @@ export interface CandidateProfile {
   notifyOnSubmit: boolean;
   notifyOnStatusUpdate: boolean;
   enabledSources?: JobSource[];
+  preferredRoleCategories?: string[];
+  onboardingCompleted?: boolean;
+  isOwner?: boolean;
   activeResume: ResumeInfo | null;
   cvTemplate?: CvTemplateInfo | null;
 }

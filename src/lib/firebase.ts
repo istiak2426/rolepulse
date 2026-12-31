@@ -26,20 +26,15 @@ let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 
 export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: (user: User | null) => void
+  onAuthState?: (user: User | null, hasGmailAccess: boolean) => void
 ) => {
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        onAuthSuccess?.(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        onAuthFailure?.(user);
-      }
+      if (isSigningIn) return;
+      onAuthState?.(user, Boolean(cachedAccessToken));
     } else {
       cachedAccessToken = null;
-      onAuthFailure?.(null);
+      onAuthState?.(null, false);
     }
   });
 };
@@ -53,7 +48,7 @@ export const googleSignIn = async (): Promise<{
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Google sign-in completed, but no Gmail access token was returned.');
+      throw new Error('Google সাইন ইন সম্পন্ন হয়েছে, কিন্তু Gmail অনুমতি পাওয়া যায়নি।');
     }
     cachedAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedAccessToken };
@@ -64,6 +59,9 @@ export const googleSignIn = async (): Promise<{
         `ডোমেইনটি (${host}) Firebase Auth-এ অনুমোদিত নয়। Firebase Console → Authentication → Settings → Authorized domains-এ "${host}" যোগ করুন।`
       );
     }
+    if (err?.code === 'auth/popup-closed-by-user') {
+      throw new Error('সাইন ইন উইন্ডোটি বন্ধ করা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
+    }
     throw err;
   } finally {
     isSigningIn = false;
@@ -72,6 +70,47 @@ export const googleSignIn = async (): Promise<{
 
 export const getAccessToken = (): string | null => {
   return cachedAccessToken;
+};
+
+export const getIdToken = async (forceRefresh = false): Promise<string | null> => {
+  const user = auth.currentUser;
+  if (!user) return null;
+  return user.getIdToken(forceRefresh);
+};
+
+export const authFetch = async (
+  input: RequestInfo | URL,
+  init: RequestInit = {}
+): Promise<Response> => {
+  const idToken = await getIdToken();
+  const headers = new Headers(init.headers || {});
+  if (idToken) {
+    headers.set('Authorization', `Bearer ${idToken}`);
+  }
+  return fetch(input, { ...init, headers });
+};
+
+export const fetchProtectedBlobUrl = async (url: string): Promise<string> => {
+  const res = await authFetch(url);
+  if (!res.ok) {
+    throw new Error(`ফাইলটি লোড করা যায়নি (HTTP ${res.status})।`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+};
+
+export const downloadProtectedFile = async (
+  url: string,
+  filename: string
+): Promise<void> => {
+  const blobUrl = await fetchProtectedBlobUrl(url);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
 };
 
 export const logoutGoogle = async (): Promise<void> => {

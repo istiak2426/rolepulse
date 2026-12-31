@@ -20,6 +20,8 @@ import type { EvaluatedJob, RoleCategory, SyncMeta } from '../types';
 interface JobFeedViewProps {
   jobs: EvaluatedJob[];
   syncMeta: SyncMeta;
+  preferredRoleCategories?: string[];
+  preferredKeywords?: string;
   isSyncing: boolean;
   isApplyingJobId: string | null;
   onPrepareJob: (job: EvaluatedJob) => void;
@@ -40,7 +42,7 @@ interface JobFeedViewProps {
   }) => Promise<void>;
 }
 
-type CategoryTab = 'ALL' | RoleCategory;
+type CategoryTab = 'ALL' | 'PREFERRED' | RoleCategory;
 
 function formatSimpleSalary(
   min: number | null,
@@ -58,6 +60,8 @@ function formatSimpleSalary(
 export const JobFeedView: React.FC<JobFeedViewProps> = ({
   jobs,
   syncMeta,
+  preferredRoleCategories = [],
+  preferredKeywords = '',
   isSyncing,
   isApplyingJobId,
   onPrepareJob,
@@ -65,6 +69,8 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
   onExtractJob,
   onImportJob,
 }) => {
+  const hasPreferences =
+    preferredRoleCategories.length > 0 || Boolean(preferredKeywords.trim());
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('ALL');
   const [searchText, setSearchText] = useState('');
   const [showAddLink, setShowAddLink] = useState(false);
@@ -116,17 +122,49 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
     }
   };
 
+  const keywordTokens = useMemo(
+    () =>
+      preferredKeywords
+        .split(',')
+        .map((k) => k.trim().toLowerCase())
+        .filter((k) => k.length >= 2),
+    [preferredKeywords]
+  );
+
+  const isJobPreferred = (job: EvaluatedJob): boolean => {
+    const catMatch =
+      preferredRoleCategories.length > 0 &&
+      preferredRoleCategories.includes(job.roleCategory || 'Tech');
+    const kwMatch =
+      keywordTokens.length > 0 &&
+      keywordTokens.some(
+        (kw) =>
+          job.title.toLowerCase().includes(kw) ||
+          job.description.toLowerCase().includes(kw) ||
+          job.requiredSkills.some((s) => s.toLowerCase().includes(kw))
+      );
+    return catMatch || kwMatch;
+  };
+
   const counts = useMemo(() => {
     const sales = jobs.filter((j) => (j.roleCategory || 'Tech') === 'Sales & Marketing').length;
     const tech = jobs.filter((j) => (j.roleCategory || 'Tech') === 'Tech').length;
-    return { all: jobs.length, sales, tech };
-  }, [jobs]);
+    const preferred = hasPreferences ? jobs.filter(isJobPreferred).length : 0;
+    return { all: jobs.length, sales, tech, preferred };
+  }, [jobs, preferredRoleCategories, keywordTokens, hasPreferences]);
 
   const filteredJobs = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return jobs
       .filter((job) => {
-        if (categoryTab !== 'ALL' && (job.roleCategory || 'Tech') !== categoryTab) {
+        if (categoryTab === 'PREFERRED' && !isJobPreferred(job)) {
+          return false;
+        }
+        if (
+          categoryTab !== 'ALL' &&
+          categoryTab !== 'PREFERRED' &&
+          (job.roleCategory || 'Tech') !== categoryTab
+        ) {
           return false;
         }
         if (!q) return true;
@@ -140,17 +178,23 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
         );
       })
       .sort((a, b) => {
+        if (hasPreferences) {
+          const aPref = isJobPreferred(a) ? 0 : 1;
+          const bPref = isJobPreferred(b) ? 0 : 1;
+          if (aPref !== bPref) return aPref - bPref;
+        }
+
         const aBd = (a.region || 'Bangladesh') === 'Bangladesh' ? 0 : 1;
         const bBd = (b.region || 'Bangladesh') === 'Bangladesh' ? 0 : 1;
         if (aBd !== bBd) return aBd - bBd;
 
-        const aSales = a.roleCategory === 'Sales & Marketing' ? 0 : 1;
-        const bSales = b.roleCategory === 'Sales & Marketing' ? 0 : 1;
-        if (aSales !== bSales) return aSales - bSales;
+        if (a.evaluation.skillMatchPct !== b.evaluation.skillMatchPct) {
+          return b.evaluation.skillMatchPct - a.evaluation.skillMatchPct;
+        }
 
         return new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime();
       });
-  }, [jobs, categoryTab, searchText]);
+  }, [jobs, categoryTab, searchText, preferredRoleCategories, keywordTokens, hasPreferences]);
 
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,6 +353,26 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
       {/* Top Bar: Category Tabs + Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+          {hasPreferences && (
+            <button
+              type="button"
+              onClick={() => setCategoryTab('PREFERRED')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                categoryTab === 'PREFERRED'
+                  ? 'bg-blue-700 text-white shadow-sm'
+                  : 'text-blue-700 hover:bg-white/70'
+              }`}
+            >
+              আমার পছন্দের{' '}
+              <span
+                className={`ml-1 font-mono text-[11px] ${
+                  categoryTab === 'PREFERRED' ? 'text-blue-100' : 'text-blue-500'
+                }`}
+              >
+                {counts.preferred}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCategoryTab('ALL')}

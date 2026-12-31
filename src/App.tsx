@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import {
+  authFetch,
   getAccessToken,
   googleSignIn,
   initAuth,
@@ -32,6 +33,9 @@ import { JobFeedView } from './components/JobFeedView';
 import { SettingsView } from './components/SettingsView';
 import { EmailConfirmModal } from './components/EmailConfirmModal';
 import { PrepareApplyModal } from './components/PrepareApplyModal';
+import { OnboardingView } from './components/OnboardingView';
+import { LoginScreen } from './components/LoginScreen';
+import { PdfPreviewModal } from './components/PdfPreviewModal';
 
 interface ToastMessage {
   id: string;
@@ -65,11 +69,17 @@ export default function App() {
   } | null>(null);
 
   const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [hasGmailToken, setHasGmailToken] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   const [pendingEmail, setPendingEmail] = useState<PendingEmailDraft | null>(null);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [previewPdfTarget, setPreviewPdfTarget] = useState<{
+    url: string;
+    filename: string;
+  } | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -81,11 +91,40 @@ export default function App() {
     }, 4500);
   }, []);
 
+  const clearPrivateState = useCallback(() => {
+    setProfile(null);
+    setJobs([]);
+    setApplications([]);
+    setSyncMeta({
+      lastSyncedAt: null,
+      liveSourcesQueried: [],
+      liveCounts: {},
+      totalJobs: 0,
+    });
+    setFocusedApplicationId(null);
+    setPreparingTarget(null);
+    setPendingEmail(null);
+    setPreviewPdfTarget(null);
+  }, []);
+
   const loadBootstrap = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const res = await fetch('/api/bootstrap');
+      const res = await authFetch('/api/bootstrap');
+      if (res.status === 401 || res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        clearPrivateState();
+        setAuthError(
+          errData?.error || 'এই অ্যাকাউন্টের অনুমতি নেই। অনুগ্রহ করে অনুমোদিত অ্যাকাউন্ট দিয়ে সাইন ইন করুন।'
+        );
+        await logoutGoogle();
+        setGoogleUser(null);
+        setHasGmailToken(false);
+        return;
+      }
       if (!res.ok) throw new Error('অ্যাপের তথ্য লোড করা যায়নি।');
       const data = await res.json();
+      setAuthError(null);
       setProfile(data.profile);
       setJobs(data.jobs);
       setApplications(data.applications);
@@ -95,51 +134,52 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [showToast]);
+  }, [clearPrivateState, showToast]);
 
   useEffect(() => {
-    loadBootstrap();
-  }, [loadBootstrap]);
-
-  useEffect(() => {
-    const unsubscribe = initAuth(
-      (user) => {
-        setGoogleUser(user);
-        setHasGmailToken(Boolean(getAccessToken()));
-      },
-      (user) => {
-        setGoogleUser(user);
-        setHasGmailToken(false);
+    const unsubscribe = initAuth((user, hasGmailAccess) => {
+      setGoogleUser(user);
+      setHasGmailToken(hasGmailAccess);
+      setAuthReady(true);
+      if (user) {
+        loadBootstrap();
+      } else {
+        clearPrivateState();
+        setIsLoading(false);
       }
-    );
+    });
     return () => unsubscribe();
-  }, []);
+  }, [clearPrivateState, loadBootstrap]);
 
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
+    setAuthError(null);
     try {
       const result = await googleSignIn();
       setGoogleUser(result.user);
       setHasGmailToken(Boolean(result.accessToken));
-      showToast('success', `Gmail সংযুক্ত হয়েছে (${result.user.email})।`);
+      await loadBootstrap();
     } catch (err: any) {
-      showToast('error', err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।');
+      const msg = err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।';
+      setAuthError(msg);
+      showToast('error', msg);
     } finally {
       setIsSigningIn(false);
     }
   };
 
   const handleGoogleSignOut = async () => {
+    clearPrivateState();
     await logoutGoogle();
     setGoogleUser(null);
     setHasGmailToken(false);
-    showToast('success', 'Google অ্যাকাউন্ট থেকে সাইন আউট হয়েছে।');
+    setAuthError(null);
   };
 
   const logNotificationRecord = async (
     payload: Omit<NotificationRecord, 'id' | 'createdAt'>
   ) => {
-    const res = await fetch('/api/notifications', {
+    const res = await authFetch('/api/notifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -264,7 +304,7 @@ export default function App() {
   const handleChangeEmailCvSource = async (source: CvSource, draft: PendingEmailDraft) => {
     if (!draft.jobId && !draft.applicationId) return;
     try {
-      const res = await fetch('/api/applications/kit', {
+      const res = await authFetch('/api/applications/kit', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -297,7 +337,7 @@ export default function App() {
   ): Promise<boolean> => {
     if (!draft.jobId && !draft.applicationId) return false;
     try {
-      const res = await fetch('/api/applications/kit', {
+      const res = await authFetch('/api/applications/kit', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -339,7 +379,7 @@ export default function App() {
   const handleSyncJobs = async () => {
     setIsSyncing(true);
     try {
-      const res = await fetch('/api/jobs/sync', {
+      const res = await authFetch('/api/jobs/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -365,7 +405,7 @@ export default function App() {
   const handleApplySingle = async (jobId: string) => {
     setIsApplyingJobId(jobId);
     try {
-      const res = await fetch('/api/applications/apply', {
+      const res = await authFetch('/api/applications/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jobId, method: 'Manual', status: 'Applied' }),
@@ -419,7 +459,7 @@ export default function App() {
     recruiterEmail?: string;
     recruiterPhone?: string;
   }) => {
-    const res = await fetch('/api/jobs/import', {
+    const res = await authFetch('/api/jobs/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -443,7 +483,7 @@ export default function App() {
       if (payload.url) formData.append('url', payload.url);
       if (payload.file) formData.append('image', payload.file);
 
-      const res = await fetch('/api/jobs/extract-and-add', {
+      const res = await authFetch('/api/jobs/extract-and-add', {
         method: 'POST',
         body: formData,
       });
@@ -482,7 +522,7 @@ export default function App() {
     id: string,
     patch: Partial<ApplicationRecord>
   ) => {
-    const res = await fetch(`/api/applications/${id}`, {
+    const res = await authFetch(`/api/applications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
@@ -506,7 +546,7 @@ export default function App() {
   };
 
   const handleEnrichApplication = async (id: string) => {
-    const res = await fetch('/api/applications/enrich', {
+    const res = await authFetch('/api/applications/enrich', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ applicationId: id }),
@@ -538,7 +578,7 @@ export default function App() {
     note: string,
     nextFollowUpDays: number
   ) => {
-    const res = await fetch(`/api/applications/${id}/followup`, {
+    const res = await authFetch(`/api/applications/${id}/followup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ channel, note, nextFollowUpDays }),
@@ -555,7 +595,7 @@ export default function App() {
 
   const handleSendFollowUpEmail = (app: ApplicationRecord) => {
     const draft = buildRecruiterFollowUpDraft(app, {
-      fullName: profile?.fullName || 'Shah Istiak Shanto',
+      fullName: profile?.fullName || googleUser?.displayName || 'Candidate',
       headline: profile?.headline,
       phone: profile?.phone,
       email: profile?.notificationEmail,
@@ -587,7 +627,7 @@ export default function App() {
   };
 
   const handleDeleteApplication = async (id: string) => {
-    const res = await fetch(`/api/applications/${id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/applications/${id}`, { method: 'DELETE' });
     const data = await res.json();
     if (res.ok) {
       setApplications(data.applications);
@@ -597,7 +637,7 @@ export default function App() {
   };
 
   const handleSaveProfile = async (patch: Partial<CandidateProfile>) => {
-    const res = await fetch('/api/profile', {
+    const res = await authFetch('/api/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
@@ -617,7 +657,7 @@ export default function App() {
     formData.append('resume', file);
     formData.append('mergeSkills', String(mergeSkills));
 
-    const res = await fetch('/api/resume/upload', {
+    const res = await authFetch('/api/resume/upload', {
       method: 'POST',
       body: formData,
     });
@@ -629,6 +669,24 @@ export default function App() {
     setProfile(data.profile);
     setJobs(data.jobs);
     showToast('success', `${data.resume.filename} আপলোড হয়েছে।`);
+  };
+
+  const handleUploadCoverLetter = async (file: File) => {
+    const formData = new FormData();
+    formData.append('template', file);
+    formData.append('docType', 'cover');
+
+    const res = await authFetch('/api/template/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('error', data.error || 'কভার লেটার আপলোড ব্যর্থ হয়েছে।');
+      return;
+    }
+    setProfile(data.profile);
+    showToast('success', `${file.name} কভার লেটার হিসেবে আপলোড হয়েছে।`);
   };
 
   const counts = useMemo(() => {
@@ -647,11 +705,72 @@ export default function App() {
     };
   }, [applications, jobs]);
 
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-xs text-slate-500">
+        যাচাই করা হচ্ছে...
+      </div>
+    );
+  }
+
+  if (!googleUser) {
+    return (
+      <LoginScreen
+        isSigningIn={isSigningIn}
+        errorMsg={authError}
+        onSignIn={handleGoogleSignIn}
+      />
+    );
+  }
+
   if (!profile) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
-        বাংলাদেশের চাকরি লোড হচ্ছে...
+        লোড হচ্ছে...
       </div>
+    );
+  }
+
+  if (!profile.isOwner && profile.onboardingCompleted === false) {
+    return (
+      <>
+        <OnboardingView
+          profile={profile}
+          userEmail={googleUser.email || profile.notificationEmail || ''}
+          onUploadResume={handleUploadResume}
+          onUploadCoverLetter={handleUploadCoverLetter}
+          onCompleteOnboarding={async (patch) => {
+            await handleSaveProfile(patch);
+            setActiveTab('jobs');
+          }}
+          onSignOut={handleGoogleSignOut}
+        />
+        {toast && (
+          <div
+            role="status"
+            className={`fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-lg border px-4 py-3 text-xs font-medium shadow-md ${
+              toast.tone === 'success'
+                ? 'border-emerald-200 bg-white text-emerald-800'
+                : 'border-red-200 bg-white text-red-700'
+            }`}
+          >
+            {toast.tone === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+            )}
+            <span className="flex-1">{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="বার্তা বন্ধ করুন"
+              className="text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -667,6 +786,7 @@ export default function App() {
         isSigningIn={isSigningIn}
         onGoogleSignIn={handleGoogleSignIn}
         onGoogleSignOut={handleGoogleSignOut}
+        onPreviewPdf={(url, filename) => setPreviewPdfTarget({ url, filename })}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -685,6 +805,8 @@ export default function App() {
               <JobFeedView
                 jobs={jobs}
                 syncMeta={syncMeta}
+                preferredRoleCategories={profile.preferredRoleCategories}
+                preferredKeywords={profile.targetQuery}
                 isSyncing={isSyncing}
                 isApplyingJobId={isApplyingJobId}
                 onPrepareJob={(job) =>
@@ -703,6 +825,8 @@ export default function App() {
             {activeTab === 'overview' && (
               <OverviewPipelineView
                 applications={applications}
+                candidateName={profile.fullName}
+                candidatePhone={profile.phone}
                 isLoading={isLoading}
                 focusedApplicationId={focusedApplicationId}
                 onClearFocus={handleClearFocus}
@@ -776,6 +900,9 @@ export default function App() {
                 onGoogleSignOut={handleGoogleSignOut}
                 onSaveProfile={handleSaveProfile}
                 onUploadResume={handleUploadResume}
+                onUploadCoverLetter={handleUploadCoverLetter}
+                onOpenOnboarding={() => handleSaveProfile({ onboardingCompleted: false })}
+                onPreviewPdf={(url, filename) => setPreviewPdfTarget({ url, filename })}
               />
             )}
           </div>
@@ -789,6 +916,7 @@ export default function App() {
         portfolioResume={profile.activeResume}
         profile={profile}
         onClose={() => setPreparingTarget(null)}
+        onPreviewPdf={(url, filename) => setPreviewPdfTarget({ url, filename })}
         onJobUpdated={(updatedJob) => {
           setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
           setPreparingTarget((curr) =>
@@ -860,7 +988,13 @@ export default function App() {
         onConnectAndSend={handleConnectAndSendEmail}
         onChangeCvSource={handleChangeEmailCvSource}
         onSaveGeneratedCv={handleSaveEmailGeneratedCv}
+        onPreviewPdf={(url, filename) => setPreviewPdfTarget({ url, filename })}
         onCancel={() => setPendingEmail(null)}
+      />
+
+      <PdfPreviewModal
+        target={previewPdfTarget}
+        onClose={() => setPreviewPdfTarget(null)}
       />
 
       {toast && (

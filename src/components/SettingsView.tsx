@@ -13,7 +13,17 @@ interface SettingsViewProps {
   onGoogleSignOut: () => void;
   onSaveProfile: (patch: Partial<CandidateProfile>) => Promise<void>;
   onUploadResume: (file: File, mergeSkills: boolean) => Promise<void>;
+  onUploadCoverLetter: (file: File) => Promise<void>;
+  onOpenOnboarding?: () => void;
+  onPreviewPdf: (url: string, filename: string) => void;
 }
+
+const ROLE_CATEGORY_CHOICES = [
+  { id: 'Tech', label: 'টেক ও সফটওয়্যার' },
+  { id: 'Sales & Marketing', label: 'সেলস ও মার্কেটিং' },
+  { id: 'Operations', label: 'অপারেশনস ও ম্যানেজমেন্ট' },
+  { id: 'Finance & HR', label: 'ফাইন্যান্স ও এইচআর' },
+];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   profile,
@@ -24,18 +34,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onGoogleSignOut,
   onSaveProfile,
   onUploadResume,
+  onUploadCoverLetter,
+  onOpenOnboarding,
+  onPreviewPdf,
 }) => {
   const [fullName, setFullName] = useState(profile.fullName);
   const [headline, setHeadline] = useState(profile.headline || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [portfolioUrl, setPortfolioUrl] = useState(profile.portfolioUrl || '');
   const [linkedinUrl, setLinkedinUrl] = useState(profile.linkedinUrl || '');
+  const [targetLocation, setTargetLocation] = useState(
+    profile.targetLocation || 'Dhaka, Bangladesh'
+  );
+  const [targetQuery, setTargetQuery] = useState(profile.targetQuery || '');
+  const [preferredCategories, setPreferredCategories] = useState<string[]>(
+    profile.preferredRoleCategories || []
+  );
   const [followUpCadenceDays, setFollowUpCadenceDays] = useState(
     profile.followUpCadenceDays ?? 2
   );
   const [isSaving, setIsSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [showTemplateEditor, setShowTemplateEditor] = useState(false);
   const [templateTab, setTemplateTab] = useState<'resume' | 'cover'>('resume');
   const [cvTemplateText, setCvTemplateText] = useState(profile.cvTemplate?.templateText || '');
@@ -51,6 +72,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setPhone(profile.phone || '');
     setPortfolioUrl(profile.portfolioUrl || '');
     setLinkedinUrl(profile.linkedinUrl || '');
+    setTargetLocation(profile.targetLocation || 'Dhaka, Bangladesh');
+    setTargetQuery(profile.targetQuery || '');
+    setPreferredCategories(profile.preferredRoleCategories || []);
     setFollowUpCadenceDays(profile.followUpCadenceDays ?? 2);
     setCvTemplateText(profile.cvTemplate?.templateText || '');
     setCoverTemplateText(profile.cvTemplate?.coverLetterTemplateText || '');
@@ -66,15 +90,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       await onSaveProfile({
         cvTemplate: {
-          id: profile.cvTemplate?.id || 'tpl_shanto_master_v4',
+          id: profile.cvTemplate?.id || `tpl_${Date.now()}`,
           filename:
             profile.cvTemplate?.filename ||
-            'Shah_Istiak_Shanto_Resume_and_Cover_Letter_Master.txt',
+            profile.activeResume?.filename ||
+            'cv_template.txt',
           mimeType: profile.cvTemplate?.mimeType || 'text/plain',
           uploadedAt: profile.cvTemplate?.uploadedAt || new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           templateText: cvTemplateText,
           coverLetterTemplateText: coverTemplateText,
+          coverLetterFilename: profile.cvTemplate?.coverLetterFilename,
         },
       });
       setTemplateSavedNotice(true);
@@ -95,6 +121,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         phone: phone.trim(),
         portfolioUrl: portfolioUrl.trim(),
         linkedinUrl: linkedinUrl.trim(),
+        targetLocation: targetLocation.trim(),
+        targetQuery: targetQuery.trim(),
+        preferredRoleCategories: preferredCategories,
         followUpCadenceDays,
       });
       setSavedNotice(true);
@@ -114,6 +143,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setIsUploading(false);
       e.target.value = '';
     }
+  };
+
+  const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingCover(true);
+    try {
+      await onUploadCoverLetter(file);
+    } finally {
+      setIsUploadingCover(false);
+      e.target.value = '';
+    }
+  };
+
+  const togglePreferredCategory = (catId: string) => {
+    setPreferredCategories((prev) =>
+      prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId]
+    );
   };
 
   return (
@@ -192,51 +239,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </span>
             </div>
             {profile.activeResume.fileUrl && (
-              <a
-                href={profile.activeResume.fileUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0"
+              <button
+                type="button"
+                onClick={() =>
+                  onPreviewPdf(profile.activeResume!.fileUrl!, profile.activeResume!.filename)
+                }
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0 cursor-pointer"
               >
                 <span>পিডিএফ খুলুন</span>
                 <ExternalLink className="h-3 w-3" />
-              </a>
+              </button>
             )}
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <FileText className="h-4 w-4 shrink-0 text-slate-500" />
-            <div className="min-w-0">
-              <div className="text-[10px] font-medium text-slate-500">
-                মূল কভার লেটার টেমপ্লেট (প্রতিটি চাকরির পদ ও কাজ অনুযায়ী আপডেট হয়)
+        {profile.isOwner && profile.cvTemplate?.coverLetterFilename ? (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="h-4 w-4 shrink-0 text-slate-500" />
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium text-slate-500">
+                  মূল কভার লেটার টেমপ্লেট (প্রতিটি চাকরির পদ ও কাজ অনুযায়ী আপডেট হয়)
+                </div>
+                <div className="truncate font-mono text-xs font-medium text-slate-900">
+                  {profile.cvTemplate.coverLetterFilename}
+                </div>
               </div>
-              <div className="truncate font-mono text-xs font-medium text-slate-900">
-                SHAH_ISTIAK_SHANTO_cover_letter_e220c36b.pdf
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onPreviewPdf(
+                  `/api/assets/${encodeURIComponent(profile.cvTemplate!.coverLetterFilename!)}`,
+                  profile.cvTemplate!.coverLetterFilename!
+                )
+              }
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0 cursor-pointer"
+            >
+              <span>পিডিএফ খুলুন</span>
+              <ExternalLink className="h-3 w-3" />
+            </button>
+          </div>
+        ) : profile.cvTemplate?.coverLetterFilename ? (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="h-4 w-4 shrink-0 text-slate-500" />
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium text-slate-500">
+                  আপনার আপলোড করা কভার লেটার
+                </div>
+                <div className="truncate font-mono text-xs font-medium text-slate-900">
+                  {profile.cvTemplate.coverLetterFilename}
+                </div>
               </div>
             </div>
           </div>
-          <a
-            href="/assets/aistudio/SHAH_ISTIAK_SHANTO_cover_letter_e220c36b.pdf"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline shrink-0"
-          >
-            <span>পিডিএফ খুলুন</span>
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-800 hover:bg-blue-50">
             <Upload className="h-3.5 w-3.5" />
-            <span>{isUploading ? 'আপলোড হচ্ছে...' : 'পোর্টফোলিও সিভি পরিবর্তন করুন (PDF / DOCX / TXT)'}</span>
+            <span>
+              {isUploading
+                ? 'আপলোড হচ্ছে...'
+                : profile.activeResume
+                  ? 'পোর্টফোলিও সিভি পরিবর্তন করুন (PDF / DOCX / TXT)'
+                  : 'আপনার সিভি আপলোড করুন (PDF / DOCX / TXT)'}
+            </span>
             <input
               type="file"
               accept=".pdf,.txt,.md,.doc,.docx"
               onChange={handleFileChange}
               disabled={isUploading}
+              className="hidden"
+            />
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-800 hover:bg-blue-50">
+            <Upload className="h-3.5 w-3.5" />
+            <span>
+              {isUploadingCover
+                ? 'আপলোড হচ্ছে...'
+                : 'কভার লেটার আপলোড করুন (PDF / DOCX / TXT)'}
+            </span>
+            <input
+              type="file"
+              accept=".pdf,.txt,.md,.doc,.docx"
+              onChange={handleCoverFileChange}
+              disabled={isUploadingCover}
               className="hidden"
             />
           </label>
@@ -385,7 +474,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+8801748008483"
+              placeholder="+880 1XXX-XXXXXX"
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
@@ -395,6 +484,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="url"
               value={linkedinUrl}
               onChange={(e) => setLinkedinUrl(e.target.value)}
+              placeholder="https://www.linkedin.com/in/your-profile"
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
@@ -406,7 +496,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={headline}
               onChange={(e) => setHeadline(e.target.value)}
-              placeholder="Enterprise Application Executive | Software Engineer"
+              placeholder="যেমন: Software Engineer | Marketing Executive"
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
@@ -435,6 +525,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               linkedinUrl,
             })}
           </pre>
+        </div>
+
+        {/* Preferred Jobs Section */}
+        <div className="space-y-3 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold text-slate-900">পছন্দের চাকরির ধরন ও কিওয়ার্ড</h3>
+              <p className="text-[11px] text-slate-500">
+                চাকরি পেজে আপনার পছন্দের ক্যাটাগরিগুলো সবার আগে দেখানো হবে।
+              </p>
+            </div>
+            {onOpenOnboarding && !profile.isOwner && (
+              <button
+                type="button"
+                onClick={onOpenOnboarding}
+                className="text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+              >
+                সেটআপ উইজার্ড খুলুন
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ROLE_CATEGORY_CHOICES.map((cat) => {
+              const active = preferredCategories.includes(cat.id);
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => togglePreferredCategory(cat.id)}
+                  className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'border-blue-600 bg-blue-50 text-blue-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {active ? '✓ ' : ''}
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-600">পছন্দের শহর</label>
+              <input
+                type="text"
+                value={targetLocation}
+                onChange={(e) => setTargetLocation(e.target.value)}
+                placeholder="Dhaka, Bangladesh"
+                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">পছন্দের কিওয়ার্ড</label>
+              <input
+                type="text"
+                value={targetQuery}
+                onChange={(e) => setTargetQuery(e.target.value)}
+                placeholder="যেমন: Software, Sales, HR"
+                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+          </div>
         </div>
 
         <div>

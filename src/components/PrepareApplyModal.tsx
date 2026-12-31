@@ -29,6 +29,7 @@ import type {
 } from '../types';
 import { downloadTailoredPdf } from '../lib/pdf';
 import { ensureEmailSignature } from '../lib/gmail';
+import { authFetch, downloadProtectedFile } from '../lib/firebase';
 import {
   buildWhatsAppUrl,
   getOpenInBrowserLabel,
@@ -45,6 +46,7 @@ interface PrepareApplyModalProps {
   onClose: () => void;
   onJobUpdated: (job: EvaluatedJob) => void;
   onMarkApplied: (jobId: string) => Promise<void>;
+  onPreviewPdf: (url: string, filename: string) => void;
   onOpenEmailComposer: (params: {
     to: string;
     subject: string;
@@ -72,6 +74,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
   onClose,
   onJobUpdated,
   onMarkApplied,
+  onPreviewPdf,
   onOpenEmailComposer,
 }) => {
   const [liveJob, setLiveJob] = useState<EvaluatedJob | null>(job);
@@ -132,7 +135,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
       setIsLoadingDetails(true);
       setErrorMsg(null);
       try {
-        const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/details`);
+        const res = await authFetch(`/api/jobs/${encodeURIComponent(job.id)}/details`);
         if (res.ok && !cancelled) {
           const data = await res.json();
           if (data.job) {
@@ -149,7 +152,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
       if (!job.preparedKit && !cancelled) {
         setIsGeneratingKit(true);
         try {
-          const pRes = await fetch('/api/applications/personalize', {
+          const pRes = await authFetch('/api/applications/personalize', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ jobId: job.id, applicationId, skipEnrich: true }),
@@ -201,7 +204,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
     setIsSavingKit(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/applications/kit', {
+      const res = await authFetch('/api/applications/kit', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -267,7 +270,7 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
     setIsGeneratingKit(true);
     setErrorMsg(null);
     try {
-      const pRes = await fetch('/api/applications/personalize', {
+      const pRes = await authFetch('/api/applications/personalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jobId: liveJob.id, applicationId, skipEnrich: true }),
@@ -533,23 +536,26 @@ export const PrepareApplyModal: React.FC<PrepareApplyModalProps> = ({
 
                 {portfolioResume?.fileUrl && (
                   <div className="flex items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
-                    <a
-                      href={portfolioResume.fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPreviewPdf(portfolioResume.fileUrl!, portfolioResume.filename)
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-800 hover:bg-blue-100 cursor-pointer"
                     >
                       <ExternalLink className="h-3 w-3" />
                       <span>পিডিএফ খুলুন</span>
-                    </a>
-                    <a
-                      href={portfolioResume.fileUrl}
-                      download={portfolioResume.filename}
-                      className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-blue-800"
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadProtectedFile(portfolioResume.fileUrl!, portfolioResume.filename)
+                      }
+                      className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-blue-800 cursor-pointer"
                     >
                       <Download className="h-3 w-3" />
                       <span>ডাউনলোড</span>
-                    </a>
+                    </button>
                   </div>
                 )}
               </div>

@@ -22,6 +22,7 @@ interface EmailConfirmModalProps {
   onConnectAndSend: (editedDraft: PendingEmailDraft) => void;
   onChangeCvSource?: (source: CvSource, draft: PendingEmailDraft) => void;
   onSaveGeneratedCv?: (cvText: string, draft: PendingEmailDraft) => Promise<boolean>;
+  onPreviewPdf?: (url: string, filename: string) => void;
   onCancel: () => void;
 }
 
@@ -33,6 +34,7 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
   onConnectAndSend,
   onChangeCvSource,
   onSaveGeneratedCv,
+  onPreviewPdf,
   onCancel,
 }) => {
   const [recipient, setRecipient] = useState('');
@@ -231,15 +233,19 @@ export const EmailConfirmModal: React.FC<EmailConfirmModalProps> = ({
                 )}
 
                 {selectedCv === 'portfolio' && draft.portfolioCvUrl ? (
-                  <a
-                    href={draft.portfolioCvUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline shrink-0"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPreviewPdf?.(
+                        draft.portfolioCvUrl!,
+                        draft.portfolioCvFilename || 'Portfolio_CV.pdf'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline shrink-0 cursor-pointer"
                   >
                     <span>পিডিএফ দেখুন</span>
                     <ExternalLink className="h-3 w-3" />
-                  </a>
+                  </button>
                 ) : selectedCv === 'generated' && draft.generatedCvFilename ? (
                   <div className="flex items-center gap-2.5 shrink-0">
                     <button

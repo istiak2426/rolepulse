@@ -26,6 +26,7 @@ interface SidebarProps {
   isSigningIn: boolean;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
+  onPreviewPdf: (url: string, filename: string) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -40,6 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isSigningIn,
   onGoogleSignIn,
   onGoogleSignOut,
+  onPreviewPdf,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -149,14 +151,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
               <span>মূল পোর্টফোলিও সিভি</span>
               {profile.activeResume.fileUrl && (
-                <a
-                  href={profile.activeResume.fileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-blue-700 hover:underline"
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPreviewPdf(profile.activeResume!.fileUrl!, profile.activeResume!.filename)
+                  }
+                  className="text-blue-700 hover:underline cursor-pointer"
                 >
                   পিডিএফ খুলুন
-                </a>
+                </button>
               )}
             </div>
             <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-700">
@@ -253,6 +256,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </div>
             </button>
+            {googleUser && (
+              <button
+                type="button"
+                onClick={onGoogleSignOut}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>সাইন আউট</span>
+              </button>
+            )}
           </div>
         )}
       </div>

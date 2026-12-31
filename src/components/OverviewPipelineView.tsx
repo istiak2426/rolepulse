@@ -31,6 +31,8 @@ import { buildWhatsAppUrl, getWebOnlyHref } from '../lib/webLink';
 
 interface OverviewPipelineViewProps {
   applications: ApplicationRecord[];
+  candidateName?: string;
+  candidatePhone?: string;
   isLoading: boolean;
   focusedApplicationId: string | null;
   onClearFocus: () => void;
@@ -129,6 +131,8 @@ function formatSimpleSalary(
 
 interface ChasingCardProps {
   app: ApplicationRecord;
+  candidateName?: string;
+  candidatePhone?: string;
   isFocused: boolean;
   onQuickStatusChange: (app: ApplicationRecord, newStatus: ApplicationStatus) => Promise<void>;
   onUpdateApplication: (id: string, patch: Partial<ApplicationRecord>) => Promise<void>;
@@ -146,6 +150,8 @@ interface ChasingCardProps {
 
 const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
   app,
+  candidateName,
+  candidatePhone,
   isFocused,
   onQuickStatusChange,
   onUpdateApplication,
@@ -190,12 +196,15 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
   }, [isFocused]);
 
   const phoneClean = (app.recruiterPhone || '').replace(/[^+\d]/g, '');
+  const waSignoff = [candidateName?.trim(), candidatePhone?.trim() ? `(${candidatePhone.trim()})` : '']
+    .filter(Boolean)
+    .join(' ');
   const waText =
     (app.followUpCount || 0) > 0
       ? app.preparedKit?.followUpScript ||
-        `Hello ${app.recruiterName || `${app.company} HR team`}, following up on my application for ${app.jobTitle} at ${app.company}. Let me know if we can connect briefly. — Shah Istiak Shanto (+8801748008483)`
+        `Hello ${app.recruiterName || `${app.company} HR team`}, following up on my application for ${app.jobTitle} at ${app.company}. Let me know if we can connect briefly.${waSignoff ? ` — ${waSignoff}` : ''}`
       : app.preparedKit?.chatOrCallScript ||
-        `Hello ${app.recruiterName || `${app.company} HR team`}, I just applied for ${app.jobTitle} at ${app.company} (${app.applyUrl}). Would love to connect briefly. — Shah Istiak Shanto (+8801748008483)`;
+        `Hello ${app.recruiterName || `${app.company} HR team`}, I just applied for ${app.jobTitle} at ${app.company} (${app.applyUrl}). Would love to connect briefly.${waSignoff ? ` — ${waSignoff}` : ''}`;
   const waUrl = buildWhatsAppUrl({ phone: app.recruiterPhone, text: waText });
   const companyLinkedin =
     app.companyLinkedinUrl ||
@@ -745,6 +754,8 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
 
 export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
   applications,
+  candidateName,
+  candidatePhone,
   isLoading,
   focusedApplicationId,
   onClearFocus,
@@ -934,6 +945,8 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
             <RecruiterChasingCard
               key={app.id}
               app={app}
+              candidateName={candidateName}
+              candidatePhone={candidatePhone}
               isFocused={focusedApplicationId === app.id}
               onQuickStatusChange={onQuickStatusChange}
               onUpdateApplication={onUpdateApplication}
