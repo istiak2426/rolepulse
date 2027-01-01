@@ -573,7 +573,7 @@ export default function App() {
     if (!googleUser || !profile || isLoading || isSyncing || autoSyncedRef.current) return;
     const lastMs = syncMeta.lastSyncedAt ? new Date(syncMeta.lastSyncedAt).getTime() : 0;
     const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-    if (!lastMs || Number.isNaN(lastMs) || Date.now() - lastMs > SIX_HOURS_MS) {
+    if (true) { // always fetch fresh live jobs on load; server store is ephemeral on Vercel
       autoSyncedRef.current = true;
       void handleSyncJobs();
     }
