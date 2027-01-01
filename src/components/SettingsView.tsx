@@ -465,7 +465,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
           <div>
@@ -475,7 +475,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+880 1XXX-XXXXXX"
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 font-mono text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
           <div>
@@ -485,7 +485,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={linkedinUrl}
               onChange={(e) => setLinkedinUrl(e.target.value)}
               placeholder="https://www.linkedin.com/in/your-profile"
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
           <div className="sm:col-span-2">
@@ -497,7 +497,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={headline}
               onChange={(e) => setHeadline(e.target.value)}
               placeholder="যেমন: Software Engineer | Marketing Executive"
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
           <div>
@@ -506,7 +506,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="url"
               value={portfolioUrl}
               onChange={(e) => setPortfolioUrl(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>
         </div>
@@ -574,7 +574,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={targetLocation}
                 onChange={(e) => setTargetLocation(e.target.value)}
                 placeholder="Dhaka, Bangladesh"
-                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
             <div>
@@ -584,7 +584,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={targetQuery}
                 onChange={(e) => setTargetQuery(e.target.value)}
                 placeholder="যেমন: Software, Sales, HR"
-                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="mt-1 w-full min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
           </div>
@@ -597,7 +597,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <select
             value={followUpCadenceDays}
             onChange={(e) => setFollowUpCadenceDays(Number(e.target.value))}
-            className="mt-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+            className="mt-1 w-full sm:w-auto min-h-[44px] sm:min-h-[38px] rounded-md border border-slate-200 bg-white px-3 py-2 text-[15px] sm:text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
           >
             <option value={1}>প্রতি ১ দিন পর</option>
             <option value={2}>প্রতি ২ দিন পর (প্রস্তাবিত)</option>
@@ -610,7 +610,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="submit"
             disabled={isSaving}
-            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+            className="w-full sm:w-auto min-h-[46px] sm:min-h-[38px] rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
           >
             {isSaving ? 'সেভ হচ্ছে...' : 'সেটিংস সেভ করুন'}
           </button>

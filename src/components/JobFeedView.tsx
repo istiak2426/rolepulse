@@ -305,7 +305,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
           <button
             type="submit"
             disabled={isExtracting || (!captureUrl.trim() && !captureFile)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {isExtracting ? (
               <>
@@ -352,12 +352,12 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
 
       {/* Top Bar: Category Tabs + Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 rounded-lg bg-slate-100 p-1">
           {hasPreferences && (
             <button
               type="button"
               onClick={() => setCategoryTab('PREFERRED')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-[34px] shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 categoryTab === 'PREFERRED'
                   ? 'bg-blue-700 text-white shadow-sm'
                   : 'text-blue-700 hover:bg-white/70'
@@ -376,7 +376,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
           <button
             type="button"
             onClick={() => setCategoryTab('ALL')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[34px] shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               categoryTab === 'ALL'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -387,7 +387,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
           <button
             type="button"
             onClick={() => setCategoryTab('Sales & Marketing')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[34px] shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               categoryTab === 'Sales & Marketing'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -399,7 +399,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
           <button
             type="button"
             onClick={() => setCategoryTab('Tech')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[34px] shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               categoryTab === 'Tech'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -417,7 +417,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="পদের নাম, কোম্পানি খুঁজুন..."
-            className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+            className="w-full min-h-[44px] sm:min-h-[36px] rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-[15px] sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
           />
         </div>
       </div>
@@ -632,11 +632,11 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="grid w-full grid-cols-2 gap-2 shrink-0 sm:flex sm:w-auto sm:items-center">
                   <button
                     type="button"
                     onClick={() => onPrepareJob(job)}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                   >
                     <span>ওয়েব লিংক</span>
                     <ExternalLink className="h-3 w-3" />
@@ -646,7 +646,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onGoToFollowUp(job.applicationId!)}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>ফলো-আপ</span>
@@ -657,7 +657,7 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
                       type="button"
                       disabled={isBusy}
                       onClick={() => onPrepareJob(job)}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       {isBusy ? (
                         <>

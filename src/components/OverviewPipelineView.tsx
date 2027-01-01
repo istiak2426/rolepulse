@@ -575,11 +575,11 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
       </div>
 
       {/* Direct Chasing Action Buttons */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <button
           type="button"
           onClick={() => onOpenPrepareKit(app)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 cursor-pointer"
+          className="col-span-2 inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5 text-blue-700" />
           <span>সিভি বেছে নিন / এডিট ও স্ক্রিপ্ট</span>
@@ -588,16 +588,16 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
         <button
           type="button"
           onClick={() => onSendFollowUpEmail(app)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 cursor-pointer"
+          className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 cursor-pointer"
         >
           <Mail className="h-3.5 w-3.5" />
-          <span>ইমেইল (Gmail)</span>
+          <span>ইমেইল ড্রাফট</span>
         </button>
 
         {phoneClean ? (
           <a
             href={`tel:${phoneClean}`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+            className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
           >
             <Phone className="h-3.5 w-3.5" />
             <span>কল করুন</span>
@@ -606,7 +606,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           <button
             type="button"
             onClick={() => setIsEditing(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+            className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
           >
             <Phone className="h-3.5 w-3.5" />
             <span>+ ফোন নম্বর যোগ</span>
@@ -617,7 +617,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           href={waUrl}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+          className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
         >
           <MessageSquare className="h-3.5 w-3.5" />
           <span>{phoneClean ? 'হোয়াটসঅ্যাপ' : 'হোয়াটসঅ্যাপে পাঠান'}</span>
@@ -627,7 +627,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           href={companyLinkedin}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <Linkedin className="h-3.5 w-3.5 text-blue-700" />
           <span>কোম্পানি লিংকডইন</span>
@@ -637,7 +637,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           href={findHrLinkedin}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <User className="h-3.5 w-3.5 text-blue-700" />
           <span>এইচআর খুঁজুন</span>
@@ -647,7 +647,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
           href={googleHrUrl}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] sm:min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <Search className="h-3.5 w-3.5 text-slate-500" />
           <span>গুগল এইচআর</span>
@@ -662,7 +662,7 @@ const RecruiterChasingCard: React.FC<ChasingCardProps> = ({
             value={noteInput}
             onChange={(e) => setNoteInput(e.target.value)}
             placeholder="দ্রুত নোট লিখুন (যেমন: এইচআর-কে কল করেছি, মঙ্গলবার আবার কথা বলতে বলেছেন)..."
-            className="flex-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+            className="flex-1 min-h-[44px] sm:min-h-[34px] rounded-md border border-slate-200 bg-white px-3 py-2 text-[15px] sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
           />
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -879,7 +879,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
 
       {/* Filter Strip + Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 rounded-lg bg-slate-100 p-1">
           {FILTER_TABS.map((tab) => {
             const active = filterMode === tab.id;
             const count =
@@ -894,7 +894,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterMode(tab.id)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[34px] shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -914,7 +914,7 @@ export const OverviewPipelineView: React.FC<OverviewPipelineViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="কোম্পানি, রিক্রুটার, ফোন খুঁজুন..."
-            className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+            className="w-full min-h-[44px] sm:min-h-[36px] rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-[15px] sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
           />
         </div>
       </div>

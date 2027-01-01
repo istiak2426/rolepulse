@@ -22,17 +22,17 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenMobileMenu,
 }) => {
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:h-16 sm:gap-4 sm:px-6">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="মেনু খুলুন"
-          className="rounded-md p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden cursor-pointer"
         >
-          <Menu className="h-4 w-4" />
+          <Menu className="h-5 w-5" />
         </button>
-        <h1 className="font-display text-base font-semibold text-slate-900 truncate">
+        <h1 className="truncate font-display text-[15px] font-semibold text-slate-900 sm:text-base">
           {TAB_TITLES[activeTab]}
         </h1>
       </div>
@@ -41,10 +41,13 @@ export const TopBar: React.FC<TopBarProps> = ({
         type="button"
         onClick={onSyncJobs}
         disabled={isSyncing}
-        className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap cursor-pointer sm:px-3.5"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-        <span>{isSyncing ? 'নতুন চাকরি লোড হচ্ছে...' : 'নতুন চাকরি আনুন'}</span>
+        <span className="sm:hidden">{isSyncing ? 'লোড...' : 'রিফ্রেশ'}</span>
+        <span className="hidden sm:inline">
+          {isSyncing ? 'নতুন চাকরি লোড হচ্ছে...' : 'নতুন চাকরি আনুন'}
+        </span>
       </button>
     </header>
   );

@@ -5290,6 +5290,7 @@ ${resumeTruth.slice(0, 1200)}`;
 
   app.patch('/api/applications/kit', (req, res) => {
     try {
+      const ctx = getActiveUserContext();
       const store = loadStore();
       const {
         jobId,
@@ -5297,12 +5298,16 @@ ${resumeTruth.slice(0, 1200)}`;
         selectedCvSource,
         personalizedCvText,
         personalizedCoverLetter,
+        coldEmailSubject,
+        personalizedColdEmail,
       } = req.body as {
         jobId?: string;
         applicationId?: string;
         selectedCvSource?: CvSource;
         personalizedCvText?: string;
         personalizedCoverLetter?: string;
+        coldEmailSubject?: string;
+        personalizedColdEmail?: string;
       };
 
       const appRecord = applicationId
@@ -5342,7 +5347,8 @@ ${resumeTruth.slice(0, 1200)}`;
             syncedAt: nowIso,
           },
           store.profile,
-          appRecord?.matchedSkills || []
+          appRecord?.matchedSkills || [],
+          Boolean(ctx?.isOwner)
         );
 
       const nextSource: CvSource =
@@ -5351,13 +5357,18 @@ ${resumeTruth.slice(0, 1200)}`;
           : baseKit.selectedCvSource || 'portfolio';
 
       const textEdited =
-        typeof personalizedCvText === 'string' || typeof personalizedCoverLetter === 'string';
+        typeof personalizedCvText === 'string' ||
+        typeof personalizedCoverLetter === 'string' ||
+        typeof coldEmailSubject === 'string' ||
+        typeof personalizedColdEmail === 'string';
 
       const updatedKit: PreparedApplicationKit = {
         ...baseKit,
         selectedCvSource: nextSource,
         ...(typeof personalizedCvText === 'string' ? { personalizedCvText } : {}),
         ...(typeof personalizedCoverLetter === 'string' ? { personalizedCoverLetter } : {}),
+        ...(typeof coldEmailSubject === 'string' ? { coldEmailSubject } : {}),
+        ...(typeof personalizedColdEmail === 'string' ? { personalizedColdEmail } : {}),
         ...(textEdited ? { editedAt: nowIso } : {}),
       };
 
@@ -5380,6 +5391,9 @@ ${resumeTruth.slice(0, 1200)}`;
         if (typeof personalizedCoverLetter === 'string') {
           appRecord.personalizedCoverLetter = personalizedCoverLetter;
           appRecord.tailoredCoverNote = personalizedCoverLetter;
+        }
+        if (typeof personalizedColdEmail === 'string') {
+          appRecord.personalizedColdEmail = personalizedColdEmail;
         }
         appRecord.updatedAt = nowIso;
       }

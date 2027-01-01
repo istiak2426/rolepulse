@@ -11,7 +11,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
-export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.send'];
+export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.compose'];
 
 const provider = new GoogleAuthProvider();
 for (const scope of GMAIL_SCOPES) {
@@ -39,13 +39,24 @@ export const initAuth = (
   });
 };
 
-export const googleSignIn = async (): Promise<{
+export const googleSignIn = async (options?: {
+  forceConsent?: boolean;
+}): Promise<{
   user: User;
   accessToken: string;
 }> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
+    const activeProvider = options?.forceConsent ? new GoogleAuthProvider() : provider;
+    if (options?.forceConsent) {
+      for (const scope of GMAIL_SCOPES) {
+        activeProvider.addScope(scope);
+      }
+      activeProvider.setCustomParameters({
+        prompt: 'select_account consent',
+      });
+    }
+    const result = await signInWithPopup(auth, activeProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Google সাইন ইন সম্পন্ন হয়েছে, কিন্তু Gmail অনুমতি পাওয়া যায়নি।');

@@ -105,15 +105,13 @@ export function ensureEmailSignature(body: string, profile: SignatureProfile): s
   return `${withoutTrailingSignoff}\n\n${fullSig}`;
 }
 
-export async function sendGmailMessage(params: {
-  accessToken: string;
+function buildRawMimeMessage(params: {
   to: string;
   subject: string;
   bodyText: string;
   attachments?: EmailAttachment[];
-}): Promise<{ id: string; threadId?: string }> {
-  const { accessToken, to, subject, bodyText, attachments = [] } = params;
-
+}): string {
+  const { to, subject, bodyText, attachments = [] } = params;
   const cleanTo = to.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTo)) {
     throw new Error('অনুগ্রহ করে সঠিক প্রাপকের ইমেইল ঠিকানা দিন।');
@@ -165,14 +163,82 @@ export async function sendGmailMessage(params: {
     rawMime = parts.join('\r\n');
   }
 
-  const raw = encodeBase64Url(rawMime);
+  return encodeBase64Url(rawMime);
+}
+
+/**
+ * Saves an editable draft (with PDF attachments) directly to the user's Gmail Drafts folder.
+ * Never sends the email.
+ */
+export async function saveGmailDraft(params: {
+  accessToken: string;
+  to: string;
+  subject: string;
+  bodyText: string;
+  attachments?: EmailAttachment[];
+}): Promise<{ id: string; messageId?: string }> {
+  const raw = buildRawMimeMessage(params);
+
+  const response = await fetch(
+    'https://gmail.googleapis.com/gmail/v1/users/me/drafts',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message: { raw } }),
+    }
+  );
+
+  if (!response.ok) {
+    const errPayload = await response.json().catch(() => ({}));
+    const rawMsg = errPayload?.error?.message || '';
+    if (response.status === 403 && /scope|permission/i.test(rawMsg)) {
+      throw new Error(
+        'Gmail ড্রাফট সেভ করার অনুমতি দিতে অনুগ্রহ করে একবার সাইন আউট করে আবার Google দিয়ে সাইন ইন করুন।'
+      );
+    }
+    throw new Error(rawMsg || `Gmail Draft API ত্রুটি (HTTP ${response.status})`);
+  }
+
+  const data = await response.json();
+  return { id: data?.id || '', messageId: data?.message?.id };
+}
+
+/**
+ * Builds a Gmail web compose link pre-filled with recipient, subject, and body (never auto-sends).
+ */
+export function buildGmailWebComposeUrl(params: {
+  to: string;
+  subject: string;
+  bodyText: string;
+}): string {
+  const q = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: params.to.trim(),
+    su: params.subject.trim(),
+    body: params.bodyText.slice(0, 1800),
+  });
+  return `https://mail.google.com/mail/?${q.toString()}`;
+}
+
+export async function sendGmailMessage(params: {
+  accessToken: string;
+  to: string;
+  subject: string;
+  bodyText: string;
+  attachments?: EmailAttachment[];
+}): Promise<{ id: string; threadId?: string }> {
+  const raw = buildRawMimeMessage(params);
 
   const response = await fetch(
     'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${params.accessToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ raw }),

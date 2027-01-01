@@ -11,6 +11,7 @@ import {
 import {
   buildRecruiterFollowUpDraft,
   fetchUrlAsBase64,
+  saveGmailDraft,
   sendGmailMessage,
   type EmailAttachment,
 } from './lib/gmail';
@@ -31,11 +32,12 @@ import { TopBar } from './components/TopBar';
 import { OverviewPipelineView } from './components/OverviewPipelineView';
 import { JobFeedView } from './components/JobFeedView';
 import { SettingsView } from './components/SettingsView';
-import { EmailConfirmModal } from './components/EmailConfirmModal';
+import { EmailConfirmModal, type DraftFeedback } from './components/EmailConfirmModal';
 import { PrepareApplyModal } from './components/PrepareApplyModal';
 import { OnboardingView } from './components/OnboardingView';
 import { LoginScreen } from './components/LoginScreen';
 import { PdfPreviewModal } from './components/PdfPreviewModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 
 interface ToastMessage {
   id: string;
@@ -76,6 +78,8 @@ export default function App() {
 
   const [pendingEmail, setPendingEmail] = useState<PendingEmailDraft | null>(null);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [draftFeedback, setDraftFeedback] = useState<DraftFeedback | null>(null);
   const [previewPdfTarget, setPreviewPdfTarget] = useState<{
     url: string;
     filename: string;
@@ -104,6 +108,7 @@ export default function App() {
     setFocusedApplicationId(null);
     setPreparingTarget(null);
     setPendingEmail(null);
+    setDraftFeedback(null);
     setPreviewPdfTarget(null);
   }, []);
 
@@ -190,52 +195,96 @@ export default function App() {
     }
   };
 
-  const dispatchDraftWithToken = async (draft: PendingEmailDraft, token: string) => {
-    setIsSendingEmail(true);
-    try {
-      const attachments: EmailAttachment[] = [];
+  const buildDraftAttachments = async (draft: PendingEmailDraft): Promise<EmailAttachment[]> => {
+    const attachments: EmailAttachment[] = [];
 
-      if (draft.attachCv !== false) {
-        if (draft.selectedCvSource === 'generated' && draft.generatedCvText && draft.generatedCvFilename) {
-          const b64 = generateTailoredPdfBase64({ content: draft.generatedCvText });
-          if (b64) {
-            attachments.push({
-              filename: draft.generatedCvFilename.endsWith('.pdf')
-                ? draft.generatedCvFilename
-                : `${draft.generatedCvFilename}.pdf`,
-              mimeType: 'application/pdf',
-              base64Data: b64,
-            });
-          }
-        } else if (draft.portfolioCvUrl && draft.portfolioCvFilename) {
-          const b64 = await fetchUrlAsBase64(draft.portfolioCvUrl);
-          if (b64) {
-            attachments.push({
-              filename: draft.portfolioCvFilename.endsWith('.pdf')
-                ? draft.portfolioCvFilename
-                : `${draft.portfolioCvFilename}.pdf`,
-              mimeType: 'application/pdf',
-              base64Data: b64,
-            });
-          }
-        }
-      }
-
-      if (draft.attachCoverLetter && draft.coverLetterText && draft.coverLetterFilename) {
-        const coverB64 = generateTailoredPdfBase64({
-          content: draft.coverLetterText,
-          docTitle: draft.summaryLines[0] ? `Cover Letter — ${draft.summaryLines[0]}` : 'Cover Letter',
-        });
-        if (coverB64) {
+    if (draft.attachCv !== false) {
+      if (draft.selectedCvSource === 'generated' && draft.generatedCvText && draft.generatedCvFilename) {
+        const b64 = generateTailoredPdfBase64({ content: draft.generatedCvText });
+        if (b64) {
           attachments.push({
-            filename: draft.coverLetterFilename.endsWith('.pdf')
-              ? draft.coverLetterFilename
-              : `${draft.coverLetterFilename}.pdf`,
+            filename: draft.generatedCvFilename.endsWith('.pdf')
+              ? draft.generatedCvFilename
+              : `${draft.generatedCvFilename}.pdf`,
             mimeType: 'application/pdf',
-            base64Data: coverB64,
+            base64Data: b64,
+          });
+        }
+      } else if (draft.portfolioCvUrl && draft.portfolioCvFilename) {
+        const b64 = await fetchUrlAsBase64(draft.portfolioCvUrl);
+        if (b64) {
+          attachments.push({
+            filename: draft.portfolioCvFilename.endsWith('.pdf')
+              ? draft.portfolioCvFilename
+              : `${draft.portfolioCvFilename}.pdf`,
+            mimeType: 'application/pdf',
+            base64Data: b64,
           });
         }
       }
+    }
+
+    if (draft.attachCoverLetter && draft.coverLetterText && draft.coverLetterFilename) {
+      const coverB64 = generateTailoredPdfBase64({
+        content: draft.coverLetterText,
+        docTitle: draft.summaryLines[0] ? `Cover Letter — ${draft.summaryLines[0]}` : 'Cover Letter',
+      });
+      if (coverB64) {
+        attachments.push({
+          filename: draft.coverLetterFilename.endsWith('.pdf')
+            ? draft.coverLetterFilename
+            : `${draft.coverLetterFilename}.pdf`,
+          mimeType: 'application/pdf',
+          base64Data: coverB64,
+        });
+      }
+    }
+
+    return attachments;
+  };
+
+  const saveDraftWithToken = async (draft: PendingEmailDraft, token: string) => {
+    setIsSavingDraft(true);
+    setDraftFeedback(null);
+    try {
+      const attachments = await buildDraftAttachments(draft);
+      const saved = await saveGmailDraft({
+        accessToken: token,
+        to: draft.recipient,
+        subject: draft.subject,
+        bodyText: draft.bodyText,
+        attachments,
+      });
+
+      await logNotificationRecord({
+        trigger: draft.trigger,
+        recipient: draft.recipient,
+        subject: `[Draft] ${draft.subject}`,
+        bodyPreview: draft.bodyText.slice(0, 180),
+        deliveryStatus: 'Logged Locally',
+        applicationId: draft.applicationId,
+      });
+
+      const msg =
+        attachments.length > 0
+          ? `Gmail ড্রাফটে ${attachments.length}টি PDF সহ সেভ হয়েছে (পাঠানো হয়নি)। নিচের বাটনে চাপ দিয়ে Gmail Drafts-এ খুলে এডিট করতে পারবেন।`
+          : 'Gmail ড্রাফটে সেভ হয়েছে (পাঠানো হয়নি)। নিচের বাটনে চাপ দিয়ে Gmail Drafts-এ খুলে এডিট করতে পারবেন।';
+      setDraftFeedback({ tone: 'success', text: msg, draftId: saved.id });
+      showToast('success', 'Gmail ড্রাফটে সেভ হয়েছে (পাঠানো হয়নি)।');
+    } catch (err: any) {
+      const errMsg = err?.message || 'Gmail ড্রাফট সেভ করা যায়নি।';
+      const needsReauth = /অনুমতি|scope|permission|403|সাইন আউট/i.test(errMsg);
+      setDraftFeedback({ tone: 'error', text: errMsg, needsReauth });
+      showToast('error', errMsg);
+    } finally {
+      setIsSavingDraft(false);
+    }
+  };
+
+  const dispatchDraftWithToken = async (draft: PendingEmailDraft, token: string) => {
+    setIsSendingEmail(true);
+    try {
+      const attachments = await buildDraftAttachments(draft);
 
       const result = await sendGmailMessage({
         accessToken: token,
@@ -278,6 +327,49 @@ export default function App() {
     }
   };
 
+  const handleSaveGmailDraft = async (editedDraft: PendingEmailDraft) => {
+    const token = getAccessToken();
+    if (!token) {
+      showToast('error', 'আগে Gmail সংযুক্ত করুন।');
+      return;
+    }
+    await saveDraftWithToken(editedDraft, token);
+  };
+
+  const handleConnectAndSaveDraft = async (editedDraft: PendingEmailDraft) => {
+    setIsSigningIn(true);
+    setDraftFeedback(null);
+    try {
+      const result = await googleSignIn({ forceConsent: false });
+      setGoogleUser(result.user);
+      setHasGmailToken(true);
+      await saveDraftWithToken(editedDraft, result.accessToken);
+    } catch (err: any) {
+      const msg = err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।';
+      setDraftFeedback({ tone: 'error', text: msg });
+      showToast('error', msg);
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleReauthAndSaveDraft = async (editedDraft: PendingEmailDraft) => {
+    setIsSigningIn(true);
+    setDraftFeedback(null);
+    try {
+      const result = await googleSignIn({ forceConsent: true });
+      setGoogleUser(result.user);
+      setHasGmailToken(true);
+      await saveDraftWithToken(editedDraft, result.accessToken);
+    } catch (err: any) {
+      const msg = err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।';
+      setDraftFeedback({ tone: 'error', text: msg });
+      showToast('error', msg);
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
   const handleConfirmSendEmail = async (editedDraft: PendingEmailDraft) => {
     const token = getAccessToken();
     if (!token) {
@@ -298,6 +390,46 @@ export default function App() {
       showToast('error', err?.message || 'Google সাইন ইন ব্যর্থ হয়েছে।');
     } finally {
       setIsSigningIn(false);
+    }
+  };
+
+  const handleSaveEmailEdits = async (
+    subject: string,
+    bodyText: string,
+    draft: PendingEmailDraft
+  ): Promise<boolean> => {
+    if (!draft.jobId && !draft.applicationId) return false;
+    try {
+      const res = await authFetch('/api/applications/kit', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: draft.jobId,
+          applicationId: draft.applicationId,
+          coldEmailSubject: subject,
+          personalizedColdEmail: bodyText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('error', data.error || 'ইমেইল পরিবর্তন সেভ করা যায়নি।');
+        return false;
+      }
+      if (data.jobs) setJobs(data.jobs);
+      if (data.applications) setApplications(data.applications);
+      if (data.job) {
+        setPreparingTarget((curr) =>
+          curr && curr.job.id === data.job.id ? { ...curr, job: data.job } : curr
+        );
+      }
+      setPendingEmail((curr) =>
+        curr && curr.id === draft.id ? { ...curr, subject, bodyText } : curr
+      );
+      showToast('success', 'ইমেইল ড্রাফট সেভ হয়েছে।');
+      return true;
+    } catch {
+      showToast('error', 'ইমেইল পরিবর্তন সেভ করা যায়নি।');
+      return false;
     }
   };
 
@@ -602,6 +734,7 @@ export default function App() {
       portfolioUrl: profile?.portfolioUrl,
       linkedinUrl: profile?.linkedinUrl,
     });
+    setDraftFeedback(null);
     setPendingEmail({
       id: `followup_${Date.now()}`,
       trigger: 'Follow-Up Sent',
@@ -799,7 +932,7 @@ export default function App() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <main className="flex-1 overflow-y-auto px-3 py-4 pb-24 sm:px-6 sm:py-5 lg:pb-6">
           <div className="mx-auto max-w-5xl">
             {activeTab === 'jobs' && (
               <JobFeedView
@@ -957,6 +1090,7 @@ export default function App() {
           coverLetterFilename,
           coverLetterText,
         }) => {
+          setDraftFeedback(null);
           setPendingEmail({
             id: `prep_email_${Date.now()}`,
             trigger: 'Follow-Up Sent',
@@ -980,16 +1114,33 @@ export default function App() {
         }}
       />
 
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        followUpsDue={counts.followUpsDue}
+        totalJobs={counts.totalJobs}
+      />
+
       <EmailConfirmModal
         draft={pendingEmail}
-        isSending={isSendingEmail || isSigningIn}
+        isSending={isSendingEmail}
+        isSigningIn={isSigningIn}
+        isSavingDraft={isSavingDraft}
         hasGmailToken={hasGmailToken}
+        draftFeedback={draftFeedback}
+        onSaveGmailDraft={handleSaveGmailDraft}
+        onConnectAndSaveDraft={handleConnectAndSaveDraft}
+        onReauthAndSaveDraft={handleReauthAndSaveDraft}
         onConfirmSend={handleConfirmSendEmail}
         onConnectAndSend={handleConnectAndSendEmail}
         onChangeCvSource={handleChangeEmailCvSource}
         onSaveGeneratedCv={handleSaveEmailGeneratedCv}
+        onSaveEmailEdits={handleSaveEmailEdits}
         onPreviewPdf={(url, filename) => setPreviewPdfTarget({ url, filename })}
-        onCancel={() => setPendingEmail(null)}
+        onCancel={() => {
+          setPendingEmail(null);
+          setDraftFeedback(null);
+        }}
       />
 
       <PdfPreviewModal
@@ -1000,7 +1151,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-lg border px-4 py-3 text-xs font-medium shadow-md ${
+          className={`fixed top-16 left-3 right-3 z-[70] flex items-center gap-2.5 rounded-lg border px-4 py-3 text-xs font-medium shadow-lg sm:top-auto sm:left-auto sm:bottom-5 sm:right-5 sm:max-w-sm ${
             toast.tone === 'success'
               ? 'border-emerald-200 bg-white text-emerald-800'
               : 'border-red-200 bg-white text-red-700'
