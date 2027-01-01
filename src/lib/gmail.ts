@@ -59,28 +59,84 @@ export async function fetchUrlAsBase64(url: string): Promise<string> {
   return arrayBufferToBase64(buffer);
 }
 
+export function buildWhatsAppDirectUrl(phone?: string): string {
+  if (!phone?.trim()) return '';
+  let digits = phone.replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0') && digits.length === 11) {
+    digits = `88${digits}`;
+  }
+  return `https://wa.me/${digits}`;
+}
+
+function normalizeHref(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+export function buildEmailSignatureLinks(
+  profile: SignatureProfile
+): Array<{ label: string; url: string }> {
+  const links: Array<{ label: string; url: string }> = [];
+  const waUrl = buildWhatsAppDirectUrl(profile.phone);
+  if (waUrl) {
+    links.push({ label: 'Chat on WhatsApp', url: waUrl });
+  }
+  const liUrl = normalizeHref(profile.linkedinUrl);
+  if (liUrl) {
+    links.push({ label: 'LinkedIn', url: liUrl });
+  }
+  const pfUrl = normalizeHref(profile.portfolioUrl);
+  if (pfUrl) {
+    links.push({ label: 'Portfolio', url: pfUrl });
+  }
+  return links;
+}
+
 export function buildEmailSignature(profile: SignatureProfile): string {
-  const lines: string[] = ['Best regards,', profile.fullName?.trim() || 'Candidate'];
-  if (profile.headline?.trim()) {
-    lines.push(profile.headline.trim());
-  }
-  if (profile.phone?.trim()) {
-    lines.push(`Phone: ${profile.phone.trim()}`);
-  }
-  if (profile.email?.trim()) {
-    lines.push(`Email: ${profile.email.trim()}`);
-  }
-  if (profile.portfolioUrl?.trim()) {
-    lines.push(`Portfolio: ${profile.portfolioUrl.trim()}`);
-  }
-  if (profile.linkedinUrl?.trim()) {
-    lines.push(`LinkedIn: ${profile.linkedinUrl.trim()}`);
-  }
-  return lines.join('\n');
+  const name = profile.fullName?.trim() || 'Candidate';
+  const links = buildEmailSignatureLinks(profile);
+  if (links.length === 0) return name;
+  return `${name}\n${links.map((l) => l.label).join(' | ')}`;
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildEmailHtmlBody(bodyText: string, profile?: SignatureProfile): string {
+  const links = profile ? buildEmailSignatureLinks(profile) : [];
+  const linkLinePlain = links.map((l) => l.label).join(' | ');
+  const linkLineHtml = links
+    .map(
+      (l) =>
+        `<a href="${escapeHtml(l.url)}" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(
+          l.label
+        )}</a>`
+    )
+    .join(' | ');
+
+  const lines = bodyText.replace(/\r\n/g, '\n').split('\n');
+  const htmlLines = lines.map((line) => {
+    if (linkLinePlain && line.trim() === linkLinePlain) {
+      return linkLineHtml;
+    }
+    return escapeHtml(line);
+  });
+
+  return `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.55;color:#1e293b;">${htmlLines.join(
+    '<br/>'
+  )}</div>`;
 }
 
 /**
- * Ensures an email body always ends with the user's configured email signature
+ * Ensures an email body always ends with the user's configured 2-line email signature
  * without duplicating sign-offs or injecting fields the user hasn't set.
  */
 export function ensureEmailSignature(body: string, profile: SignatureProfile): string {
@@ -88,18 +144,13 @@ export function ensureEmailSignature(body: string, profile: SignatureProfile): s
   const fullSig = buildEmailSignature(profile);
   if (!trimmed) return fullSig;
 
-  const hasEmail = !profile.email?.trim() || trimmed.includes(profile.email.trim());
-  const hasLinkedin = !profile.linkedinUrl?.trim() || /linkedin\.com/i.test(trimmed);
-  const hasPortfolio = !profile.portfolioUrl?.trim() || trimmed.includes(profile.portfolioUrl.trim());
-  const hasPhone = !profile.phone?.trim() || trimmed.includes(profile.phone.trim());
-
-  if (hasEmail && hasLinkedin && hasPortfolio && hasPhone) {
+  if (trimmed.endsWith(fullSig)) {
     return trimmed;
   }
 
-  // Strip a trailing incomplete sign-off so we replace it cleanly with the complete signature
+  // Strip a trailing legacy sign-off block so we upgrade cleanly to the exact 2-line signature
   const withoutTrailingSignoff = trimmed
-    .replace(/\n+(?:Best regards|Warm regards|Regards|Sincerely|Kind regards),[\s\S]{0,220}$/i, '')
+    .replace(/\n+(?:Best regards|Warm regards|Regards|Sincerely|Kind regards),[\s\S]{0,320}$/i, '')
     .trim();
 
   return `${withoutTrailingSignoff}\n\n${fullSig}`;
@@ -110,8 +161,9 @@ function buildRawMimeMessage(params: {
   subject: string;
   bodyText: string;
   attachments?: EmailAttachment[];
+  signatureProfile?: SignatureProfile;
 }): string {
-  const { to, subject, bodyText, attachments = [] } = params;
+  const { to, subject, bodyText, attachments = [], signatureProfile } = params;
   const cleanTo = to.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTo)) {
     throw new Error('অনুগ্রহ করে সঠিক প্রাপকের ইমেইল ঠিকানা দিন।');
@@ -119,6 +171,38 @@ function buildRawMimeMessage(params: {
 
   const encodedSubject = `=?UTF-8?B?${utf8ToBase64(subject.trim())}?=`;
   const encodedBody = wrapBase64(utf8ToBase64(bodyText));
+  const hasHtmlLinks = Boolean(
+    signatureProfile && buildEmailSignatureLinks(signatureProfile).length > 0
+  );
+  const altBoundary = `rolepulse_alt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const buildBodyMimePart = (): string[] => {
+    if (!hasHtmlLinks) {
+      return [
+        'Content-Type: text/plain; charset="UTF-8"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        encodedBody,
+      ];
+    }
+    const htmlBody = buildEmailHtmlBody(bodyText, signatureProfile);
+    const encodedHtml = wrapBase64(utf8ToBase64(htmlBody));
+    return [
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      '',
+      `--${altBoundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      encodedBody,
+      `--${altBoundary}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      encodedHtml,
+      `--${altBoundary}--`,
+    ];
+  };
 
   let rawMime = '';
 
@@ -127,10 +211,7 @@ function buildRawMimeMessage(params: {
       `To: ${cleanTo}`,
       `Subject: ${encodedSubject}`,
       'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      encodedBody,
+      ...buildBodyMimePart(),
     ].join('\r\n');
   } else {
     const boundary = `rolepulse_boundary_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -141,10 +222,7 @@ function buildRawMimeMessage(params: {
       `Content-Type: multipart/mixed; boundary="${boundary}"`,
       '',
       `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      encodedBody,
+      ...buildBodyMimePart(),
     ];
 
     for (const att of attachments) {
@@ -167,7 +245,7 @@ function buildRawMimeMessage(params: {
 }
 
 /**
- * Saves an editable draft (with PDF attachments) directly to the user's Gmail Drafts folder.
+ * Saves an editable draft (with PDF attachments and clickable HTML signature) directly to Gmail Drafts.
  * Never sends the email.
  */
 export async function saveGmailDraft(params: {
@@ -176,6 +254,7 @@ export async function saveGmailDraft(params: {
   subject: string;
   bodyText: string;
   attachments?: EmailAttachment[];
+  signatureProfile?: SignatureProfile;
 }): Promise<{ id: string; messageId?: string }> {
   const raw = buildRawMimeMessage(params);
 
@@ -230,6 +309,7 @@ export async function sendGmailMessage(params: {
   subject: string;
   bodyText: string;
   attachments?: EmailAttachment[];
+  signatureProfile?: SignatureProfile;
 }): Promise<{ id: string; threadId?: string }> {
   const raw = buildRawMimeMessage(params);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import {
@@ -86,6 +86,7 @@ export default function App() {
   } | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const autoSyncedRef = useRef(false);
 
   const showToast = useCallback((tone: 'success' | 'error', text: string) => {
     const id = `toast_${Date.now()}`;
@@ -110,6 +111,7 @@ export default function App() {
     setPendingEmail(null);
     setDraftFeedback(null);
     setPreviewPdfTarget(null);
+    autoSyncedRef.current = false;
   }, []);
 
   const loadBootstrap = useCallback(async () => {
@@ -254,6 +256,14 @@ export default function App() {
         subject: draft.subject,
         bodyText: draft.bodyText,
         attachments,
+        signatureProfile: profile
+          ? {
+              fullName: profile.fullName,
+              phone: profile.phone,
+              linkedinUrl: profile.linkedinUrl,
+              portfolioUrl: profile.portfolioUrl,
+            }
+          : undefined,
       });
 
       await logNotificationRecord({
@@ -292,6 +302,14 @@ export default function App() {
         subject: draft.subject,
         bodyText: draft.bodyText,
         attachments,
+        signatureProfile: profile
+          ? {
+              fullName: profile.fullName,
+              phone: profile.phone,
+              linkedinUrl: profile.linkedinUrl,
+              portfolioUrl: profile.portfolioUrl,
+            }
+          : undefined,
       });
 
       await logNotificationRecord({
@@ -515,24 +533,52 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          location: 'Dhaka, Bangladesh',
-          includeSalesMarketing: true,
+          location: profile?.targetLocation || 'Dhaka, Bangladesh',
+          includeSalesMarketing: profile?.includeSalesMarketing ?? true,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'চাকরি রিফ্রেশ করা যায়নি।');
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(`সার্ভার থেকে সঠিক তথ্য আসেনি (HTTP ${res.status})। আবার চেষ্টা করুন।`);
+      }
+      if (!res.ok) throw new Error(data?.error || 'চাকরি রিফ্রেশ করা যায়নি।');
 
       setJobs(data.jobs);
       setSyncMeta(data.syncMeta);
       if (data.profile) setProfile(data.profile);
 
-      showToast('success', `${data.jobs.length}টি বাংলাদেশের চাকরি হালনাগাদ হয়েছে।`);
+      const added = Number(data.addedCount || 0);
+      const skipped = Array.isArray(data.skippedSources) ? data.skippedSources : [];
+      const baseMsg =
+        added > 0
+          ? `${data.jobs.length}টি চাকরি হালনাগাদ হয়েছে (+${added}টি নতুন)।`
+          : `${data.jobs.length}টি চাকরি যাচাই ও হালনাগাদ হয়েছে।`;
+      const skippedMsg =
+        skipped.length > 0
+          ? ` (${skipped.join(', ')} সাময়িকভাবে সীমাবদ্ধ থাকায় আগের চাকরিগুলো রাখা হয়েছে।)`
+          : '';
+      showToast('success', `${baseMsg}${skippedMsg}`);
     } catch (err: any) {
       showToast('error', err?.message || 'চাকরি আনতে সমস্যা হয়েছে।');
     } finally {
       setIsSyncing(false);
     }
   };
+
+  // Auto-refresh once per session if the job feed is older than 6 hours
+  useEffect(() => {
+    if (!googleUser || !profile || isLoading || isSyncing || autoSyncedRef.current) return;
+    const lastMs = syncMeta.lastSyncedAt ? new Date(syncMeta.lastSyncedAt).getTime() : 0;
+    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+    if (!lastMs || Number.isNaN(lastMs) || Date.now() - lastMs > SIX_HOURS_MS) {
+      autoSyncedRef.current = true;
+      void handleSyncJobs();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [googleUser, profile, isLoading, syncMeta.lastSyncedAt]);
 
   const handleApplySingle = async (jobId: string) => {
     setIsApplyingJobId(jobId);

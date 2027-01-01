@@ -516,7 +516,13 @@ export const JobFeedView: React.FC<JobFeedViewProps> = ({
         </span>
         {syncMeta.lastSyncedAt && (
           <span className="font-mono text-slate-500">
-            দেখানো হচ্ছে {filteredJobs.length} / মোট {jobs.length}টি চাকরি
+            দেখানো হচ্ছে {filteredJobs.length} / মোট {jobs.length}টি · আপডেট:{' '}
+            {new Date(syncMeta.lastSyncedAt).toLocaleString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
           </span>
         )}
       </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { Check, ExternalLink, FileText, Loader2, LogOut, Mail, Pencil, Save, Upload } from 'lucide-react';
 import type { CandidateProfile } from '../types';
-import { buildEmailSignature } from '../lib/gmail';
+import { buildEmailSignatureLinks } from '../lib/gmail';
 
 interface SettingsViewProps {
   profile: CandidateProfile;
@@ -513,18 +513,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
           <div className="text-[11px] font-semibold text-slate-600 mb-1">
-            ইমেইল সিগনেচার প্রিভিউ (প্রতিটি ইমেইলের শেষে যুক্ত হবে)
+            ইমেইল সিগনেচার প্রিভিউ (প্রতিটি ইমেইলের শেষে ক্লিকযোগ্য লিংকসহ যুক্ত হবে)
           </div>
-          <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-slate-700">
-            {buildEmailSignature({
-              fullName,
-              headline,
-              phone,
-              email: profile.notificationEmail,
-              portfolioUrl,
-              linkedinUrl,
-            })}
-          </pre>
+          <div className="text-xs leading-relaxed text-slate-900">
+            <div className="font-medium">{fullName.trim() || 'Candidate'}</div>
+            {(() => {
+              const sigLinks = buildEmailSignatureLinks({
+                fullName,
+                phone,
+                portfolioUrl,
+                linkedinUrl,
+              });
+              if (sigLinks.length === 0) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-slate-500">
+                  {sigLinks.map((item, idx) => (
+                    <React.Fragment key={item.label}>
+                      {idx > 0 && <span aria-hidden="true">|</span>}
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-700 underline hover:text-blue-900"
+                      >
+                        {item.label}
+                      </a>
+                    </React.Fragment>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
         </div>
 
         {/* Preferred Jobs Section */}

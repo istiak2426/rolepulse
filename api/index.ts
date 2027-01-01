@@ -1454,6 +1454,12 @@ async function fetchWithTimeout(
   }
 }
 
+function safeIsoDate(raw: unknown, fallback: string): string {
+  if (!raw) return fallback;
+  const parsed = new Date(String(raw));
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toISOString();
+}
+
 async function verifyUrlOk(url: string): Promise<boolean> {
   if (!url) return false;
   const res = await fetchWithTimeout(
@@ -1693,8 +1699,18 @@ function buildTemplateApplicationKit(
       '',
       `I would welcome the chance to discuss how I can contribute to your team.`,
       '',
-      'Best regards,',
-      ...signatureLines,
+      name,
+      ...(phone || linkedin || portfolio
+        ? [
+            [
+              phone ? 'Chat on WhatsApp' : '',
+              linkedin ? 'LinkedIn' : '',
+              portfolio ? 'Portfolio' : '',
+            ]
+              .filter(Boolean)
+              .join(' | '),
+          ]
+        : []),
     ].join('\n');
 
     const portalPitch = `I am excited to apply for the ${job.title} role at ${job.company}. My key strengths include ${skillHighlight}, and I am eager to contribute value to your team right away.`;
@@ -1843,13 +1859,14 @@ function buildTemplateApplicationKit(
     '',
     `Would you be open to a quick 10-minute call this week?`,
     '',
-    `Best regards,`,
     name,
-    ...(profile.headline?.trim() ? [profile.headline.trim()] : []),
-    `Phone: ${phone}`,
-    `Email: ${email}`,
-    `Portfolio: ${portfolio}`,
-    `LinkedIn: ${linkedin}`,
+    [
+      phone ? 'Chat on WhatsApp' : '',
+      linkedin ? 'LinkedIn' : '',
+      portfolio ? 'Portfolio' : '',
+    ]
+      .filter(Boolean)
+      .join(' | '),
   ].join('\n');
 
   const portalPitch = isSales
@@ -2410,7 +2427,7 @@ async function fetchBdjobsLiveJobs(
           applyUrl,
           source: 'Bdjobs Live',
           easyApply: Boolean(item.OnlineJob),
-          postedAt: item.publishDate ? new Date(item.publishDate).toISOString() : nowIso,
+          postedAt: safeIsoDate(item.publishDate, nowIso),
           syncedAt: nowIso,
           recruiterEmail: contacts.recruiterEmail,
           recruiterPhone: contacts.recruiterPhone,
@@ -2442,7 +2459,7 @@ async function fetchSkillJobsLiveJobs(
 ): Promise<JobListing[]> {
   try {
     const res = await fetchWithTimeout(
-      'https://skill.jobs/jobs',
+      'https://skill.jobs/browse-jobs',
       { headers: { 'User-Agent': 'Mozilla/5.0' } },
       9000
     );
@@ -2558,7 +2575,7 @@ async function fetchSkillJobsLiveJobs(
           applyUrl: fullUrl,
           source: 'SkillJobs BD',
           easyApply: true,
-          postedAt: jobLd?.datePosted ? new Date(jobLd.datePosted).toISOString() : nowIso,
+          postedAt: safeIsoDate(jobLd?.datePosted, nowIso),
           syncedAt: nowIso,
           recruiterEmail: contacts.recruiterEmail,
           recruiterPhone: contacts.recruiterPhone,
@@ -2707,7 +2724,7 @@ async function fetchNextjobzLiveJobs(
           applyUrl: fullUrl,
           source: 'Nextjobz BD',
           easyApply: true,
-          postedAt: ld?.datePosted ? new Date(ld.datePosted).toISOString() : nowIso,
+          postedAt: safeIsoDate(ld?.datePosted, nowIso),
           syncedAt: nowIso,
           recruiterEmail: contacts.recruiterEmail,
           recruiterPhone: contacts.recruiterPhone,
@@ -3704,7 +3721,7 @@ async function syncAllLiveJobs(
     sources?: JobSource[];
     includeSalesMarketing?: boolean;
   }
-): Promise<StoreData> {
+): Promise<{ store: StoreData; addedCount: number; skippedSources: string[]; updatedSources: string[] }> {
   const keywords = String(opts?.query ?? store.profile.targetQuery);
   const location = String(opts?.location ?? store.profile.targetLocation ?? 'Dhaka, Bangladesh');
   const includeSalesMarketing =
@@ -3720,93 +3737,96 @@ async function syncAllLiveJobs(
   const enabledSet = new Set<JobSource>(requestedSources);
   const nowIso = new Date().toISOString();
 
-  const [
-    bdjobsLive,
-    skillJobsLive,
-    nextjobzLive,
-    linkedInLive,
-    linkedInGlobal,
-    relocateMeLive,
-    berlinStartupLive,
-    japanDevLive,
-    devKoreaLive,
-    remotiveLive,
-    remoteOkLive,
-    jobicyLive,
-    himalayasLive,
-    wwrLive,
-  ] = await Promise.all([
-    enabledSet.has('Bdjobs Live')
-      ? fetchBdjobsLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('SkillJobs BD')
-      ? fetchSkillJobsLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('Nextjobz BD')
-      ? fetchNextjobzLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('LinkedIn Feed')
-      ? fetchLinkedInGuestJobs(keywords, location, includeSalesMarketing, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('LinkedIn Global')
-      ? fetchLinkedInGlobalJobs(includeSalesMarketing, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('Relocate.me')
-      ? fetchRelocateMeJobs(includeSalesMarketing, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('BerlinStartupJobs')
-      ? fetchBerlinStartupJobs(includeSalesMarketing, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('JapanDev')
-      ? fetchJapanDevJobs(includeSalesMarketing, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('DevKorea')
-      ? fetchDevKoreaJobs(includeSalesMarketing, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('Remotive Live')
-      ? fetchRemotiveLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('RemoteOK Live')
-      ? fetchRemoteOkLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('Jobicy Live')
-      ? fetchJobicyLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('Himalayas Live')
-      ? fetchHimalayasLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-    enabledSet.has('WeWorkRemotely Live')
-      ? fetchWeWorkRemotelyLiveJobs(includeSalesMarketing, location, nowIso)
-      : Promise.resolve([]),
-  ]);
+  const sourceFetchers: Array<{ source: JobSource; promise: Promise<JobListing[]> }> = [];
+  if (enabledSet.has('Bdjobs Live')) {
+    sourceFetchers.push({ source: 'Bdjobs Live', promise: fetchBdjobsLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('SkillJobs BD')) {
+    sourceFetchers.push({ source: 'SkillJobs BD', promise: fetchSkillJobsLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('Nextjobz BD')) {
+    sourceFetchers.push({ source: 'Nextjobz BD', promise: fetchNextjobzLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('LinkedIn Feed')) {
+    sourceFetchers.push({ source: 'LinkedIn Feed', promise: fetchLinkedInGuestJobs(keywords, location, includeSalesMarketing, nowIso) });
+  }
+  if (enabledSet.has('LinkedIn Global')) {
+    sourceFetchers.push({ source: 'LinkedIn Global', promise: fetchLinkedInGlobalJobs(includeSalesMarketing, nowIso) });
+  }
+  if (enabledSet.has('Relocate.me')) {
+    sourceFetchers.push({ source: 'Relocate.me', promise: fetchRelocateMeJobs(includeSalesMarketing, nowIso) });
+  }
+  if (enabledSet.has('BerlinStartupJobs')) {
+    sourceFetchers.push({ source: 'BerlinStartupJobs', promise: fetchBerlinStartupJobs(includeSalesMarketing, nowIso) });
+  }
+  if (enabledSet.has('JapanDev')) {
+    sourceFetchers.push({ source: 'JapanDev', promise: fetchJapanDevJobs(includeSalesMarketing, nowIso) });
+  }
+  if (enabledSet.has('DevKorea')) {
+    sourceFetchers.push({ source: 'DevKorea', promise: fetchDevKoreaJobs(includeSalesMarketing, nowIso) });
+  }
+  if (enabledSet.has('Remotive Live')) {
+    sourceFetchers.push({ source: 'Remotive Live', promise: fetchRemotiveLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('RemoteOK Live')) {
+    sourceFetchers.push({ source: 'RemoteOK Live', promise: fetchRemoteOkLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('Jobicy Live')) {
+    sourceFetchers.push({ source: 'Jobicy Live', promise: fetchJobicyLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('Himalayas Live')) {
+    sourceFetchers.push({ source: 'Himalayas Live', promise: fetchHimalayasLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+  if (enabledSet.has('WeWorkRemotely Live')) {
+    sourceFetchers.push({ source: 'WeWorkRemotely Live', promise: fetchWeWorkRemotelyLiveJobs(includeSalesMarketing, location, nowIso) });
+  }
+
+  const settled = await Promise.allSettled(sourceFetchers.map((entry) => entry.promise));
+
+  const prevById = new Map<string, JobListing>();
+  for (const existing of store.jobs) {
+    prevById.set(existing.id, existing);
+  }
 
   const importedJobs = store.jobs.filter((j) => j.source === 'Imported URL');
   const mergedMap = new Map<string, JobListing>();
+  const updatedSources: string[] = [];
+  const skippedSources: string[] = [];
 
-  const allGroups = [
-    bdjobsLive,
-    skillJobsLive,
-    nextjobzLive,
-    linkedInLive,
-    linkedInGlobal,
-    relocateMeLive,
-    berlinStartupLive,
-    japanDevLive,
-    devKoreaLive,
-    remotiveLive,
-    remoteOkLive,
-    jobicyLive,
-    himalayasLive,
-    wwrLive,
-    importedJobs,
-  ];
-  for (const group of allGroups) {
-    for (const j of group) {
-      mergedMap.set(j.id, {
-        ...j,
-        region: j.region || inferJobRegion(j.location, j.source),
-      });
+  for (let i = 0; i < sourceFetchers.length; i++) {
+    const src = sourceFetchers[i].source;
+    const result = settled[i];
+    const freshJobs = result.status === 'fulfilled' && Array.isArray(result.value) ? result.value : [];
+
+    if (freshJobs.length > 0) {
+      updatedSources.push(src);
+      for (const j of freshJobs) {
+        const prev = prevById.get(j.id);
+        mergedMap.set(j.id, {
+          ...j,
+          region: j.region || inferJobRegion(j.location, j.source),
+          ...(prev?.preparedKit ? { preparedKit: prev.preparedKit } : {}),
+        });
+      }
+    } else {
+      // Preserve previously fetched jobs for this source when temporarily rate-limited or unreachable (e.g. HTTP 429)
+      const prevForSource = store.jobs.filter((j) => j.source === src);
+      if (prevForSource.length > 0) {
+        skippedSources.push(src);
+        for (const oldJob of prevForSource) {
+          mergedMap.set(oldJob.id, oldJob);
+        }
+      }
     }
+  }
+
+  for (const imp of importedJobs) {
+    mergedMap.set(imp.id, imp);
+  }
+
+  let addedCount = 0;
+  for (const id of mergedMap.keys()) {
+    if (!prevById.has(id)) addedCount++;
   }
 
   const mergedJobs = Array.from(mergedMap.values()).sort((a, b) => {
@@ -3835,7 +3855,7 @@ async function syncAllLiveJobs(
   };
 
   saveStore(store);
-  return store;
+  return { store, addedCount, skippedSources, updatedSources };
 }
 
 const FIREBASE_CERTS_URL =
@@ -4374,19 +4394,29 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/jobs/sync', async (req, res) => {
-    const store = loadStore();
-    await syncAllLiveJobs(store, {
-      query: req.body?.query,
-      location: req.body?.location,
-      sources: req.body?.sources,
-      includeSalesMarketing: req.body?.includeSalesMarketing,
-    });
+    try {
+      const store = loadStore();
+      const { addedCount, skippedSources, updatedSources } = await syncAllLiveJobs(store, {
+        query: req.body?.query,
+        location: req.body?.location,
+        sources: req.body?.sources,
+        includeSalesMarketing: req.body?.includeSalesMarketing,
+      });
 
-    res.json({
-      jobs: buildEvaluatedJobs(store),
-      syncMeta: store.syncMeta,
-      profile: store.profile,
-    });
+      res.json({
+        jobs: buildEvaluatedJobs(store),
+        syncMeta: store.syncMeta,
+        profile: store.profile,
+        addedCount,
+        skippedSources,
+        updatedSources,
+      });
+    } catch (err: any) {
+      console.error('Job sync failed:', err);
+      res.status(500).json({
+        error: err?.message || 'চাকরি রিফ্রেশ করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      });
+    }
   });
 
   app.post('/api/jobs/import', async (req, res) => {
